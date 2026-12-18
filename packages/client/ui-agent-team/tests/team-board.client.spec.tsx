@@ -3,10 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TeamProjection, TeamTaskId, TeamTaskView as TeamTask } from '@deepseek-ai/dsh-agent-team/client'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import {
-  teamActivities, TeamTaskContent,
+  matchesTaskFilter, ownerLabel, teamActivities, teamTaskFilterOptions, TeamTaskContent,
   type TeamTaskContentProps,
 } from '../src/client/TeamBoard.tsx'
 import { en, zh } from '../src/client/locales.ts'
@@ -41,6 +42,11 @@ const baseTask: TeamTask = {
 function useProjectionOf(team: TeamProjection | undefined): TeamTaskContentProps['useProjection'] {
   return ((_key: 'agentTeam', selector?: (value: TeamProjection | undefined) => unknown) =>
     selector === undefined ? team : selector(team))
+}
+
+/** Role names the content slot reads, empty unless a test maps one. */
+function roleNamesOf(names: ReadonlyMap<string, string> = new Map()): TeamTaskContentProps['useRoleNames'] {
+  return bindSnapshotSelector(createSnapshotStore<ReadonlyMap<string, string>>(names))
 }
 
 function enableTooltips(): void {
@@ -100,6 +106,73 @@ describe('teamActivities', () => {
     expect(rows[4]!.text).toBe('任务记录无效：revision is not contiguous')
     expect(rows[4]!.details).toEqual({ title: '任务记录无效：revision is not contiguous' })
   })
+
+  it('maps failed to failed and blocked to waiting, each with its own status copy and reason', () => {
+    const rows = teamActivities({
+      enabled: true,
+      tasks: [
+        { ...baseTask, id: 'failed' as TeamTaskId, subject: 'Broken', status: 'failed', failure: 'tests failed' },
+        {
+          ...baseTask, id: 'approval' as TeamTaskId, subject: 'Held', status: 'blocked',
+          blockedKind: 'waiting-approval', blockedReason: 'needs approval',
+        },
+        {
+          ...baseTask, id: 'external' as TeamTaskId, subject: 'Out', status: 'blocked',
+          blockedKind: 'external', blockedReason: 'waiting upstream',
+        },
+        {
+          ...baseTask, id: 'input' as TeamTaskId, subject: 'Ask', status: 'blocked',
+          blockedKind: 'waiting-input', blockedReason: 'needs an answer',
+        },
+      ],
+    }, t)
+    expect(rows.map(row => [row.id, row.status])).toEqual([
+      ['failed', 'failed'],
+      ['approval', 'waiting'],
+      ['external', 'waiting'],
+      ['input', 'waiting'],
+    ])
+    expect(rows[0]!.details?.statusText).toBe(zh['status.failed'])
+    expect(rows[0]!.details?.description).toEqual([
+      '负责人：lead',
+      zh['failed.reason'].replace('{failure}', 'tests failed'),
+      baseTask.description,
+    ])
+    expect(rows[1]!.details?.statusText).toBe(zh['blockedKind.waitingApproval'])
+    expect(rows[2]!.details?.statusText).toBe(zh['blockedKind.external'])
+    expect(rows[3]!.details?.statusText).toBe(zh['blockedKind.waitingInput'])
+    expect(rows[1]!.details?.description).toEqual([
+      '负责人：lead',
+      zh['blocked.reason'].replace('{reason}', 'needs approval'),
+      baseTask.description,
+    ])
+  })
+
+  it('names the owner by its role, then its name, then its Session id', () => {
+    const roles = new Map([['role-developer', '开发']])
+    const roleName = (presetId: string): string | undefined => roles.get(presetId)
+    const byRole = teamActivities({ enabled: true, tasks: [{ ...baseTask, ownerRole: 'role-developer' }] }, t, { roleName })
+    expect(byRole[0]!.details?.description?.[0]).toBe('负责人：开发')
+    const unmapped = teamActivities({ enabled: true, tasks: [{ ...baseTask, ownerRole: 'role-gone' }] }, t, { roleName })
+    expect(unmapped[0]!.details?.description?.[0]).toBe('负责人：lead')
+    const { ownerName: _ownerName, ...withoutName } = baseTask
+    expect(ownerLabel({ ...withoutName, ownerRole: 'role-gone' }, roleName, t)).toBe(SESSION)
+    const { ownerId: _ownerId, ...unowned } = withoutName
+    expect(ownerLabel(unowned, roleName, t)).toBe(zh.unowned)
+  })
+
+  it('offers every status in its filter and matches rows by the projected status', () => {
+    expect(teamTaskFilterOptions(t).map(option => option.id)).toEqual([
+      'all', 'pending', 'in_progress', 'completed', 'failed', 'blocked',
+    ])
+    expect(teamTaskFilterOptions(t)[0]!.label).toBe(zh['filter.all'])
+    expect(teamTaskFilterOptions(t)[5]!.label).toBe(zh['status.blocked'])
+    expect(matchesTaskFilter('failed', 'all')).toBe(true)
+    expect(matchesTaskFilter('failed', 'failed')).toBe(true)
+    expect(matchesTaskFilter('failed', 'blocked')).toBe(false)
+    expect(matchesTaskFilter(undefined, 'failed')).toBe(false)
+    expect(matchesTaskFilter(undefined, 'all')).toBe(true)
+  })
 })
 
 describe('TeamTaskContent', () => {
@@ -116,7 +189,7 @@ describe('TeamTaskContent', () => {
     }
     const view = render(
       <TeamTaskContent
-        {...{ itemId: TASK_1, useProjection: useProjectionOf(team), t } as TeamTaskContentProps}
+        {...{ itemId: TASK_1, useProjection: useProjectionOf(team), useRoleNames: roleNamesOf(), t } as TeamTaskContentProps}
       />,
     )
     const details = view.container.querySelector('[data-team-task-details]')!
@@ -126,7 +199,7 @@ describe('TeamTaskContent', () => {
 
     view.rerender(
       <TeamTaskContent
-        {...{ itemId: TASK_2, useProjection: useProjectionOf(team), t: makeTranslate(en) as TeamTaskContentProps['t'] } as TeamTaskContentProps}
+        {...{ itemId: TASK_2, useProjection: useProjectionOf(team), useRoleNames: roleNamesOf(), t: makeTranslate(en) as TeamTaskContentProps['t'] } as TeamTaskContentProps}
       />,
     )
     expect(view.container.querySelectorAll('p')).toHaveLength(1)
@@ -134,14 +207,14 @@ describe('TeamTaskContent', () => {
 
     view.rerender(
       <TeamTaskContent
-        {...{ itemId: 't3', useProjection: useProjectionOf(team), t } as TeamTaskContentProps}
+        {...{ itemId: 't3', useProjection: useProjectionOf(team), useRoleNames: roleNamesOf(), t } as TeamTaskContentProps}
       />,
     )
     expect(view.container.querySelector('[data-team-task-owner]')?.textContent).toBe(`${zh.owner}: ${zh.unowned}`)
 
     view.rerender(
       <TeamTaskContent
-        {...{ itemId: 'missing', useProjection: useProjectionOf(undefined), t } as TeamTaskContentProps}
+        {...{ itemId: 'missing', useProjection: useProjectionOf(undefined), useRoleNames: roleNamesOf(), t } as TeamTaskContentProps}
       />,
     )
     expect(view.container.innerHTML).toBe('')
@@ -158,7 +231,7 @@ describe('TeamTaskContent', () => {
     }
     render(
       <TeamTaskContent
-        {...{ itemId: TASK_1, useProjection: useProjectionOf(team), t } as TeamTaskContentProps}
+        {...{ itemId: TASK_1, useProjection: useProjectionOf(team), useRoleNames: roleNamesOf(), t } as TeamTaskContentProps}
       />,
     )
     const owner = screen.getByText(ownerId)

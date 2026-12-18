@@ -11,16 +11,25 @@
   white-space: pre-wrap;
 }
 
+/* Why a task is blocked or failed, above its own description. */
+.reason {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  white-space: pre-wrap;
+}
+
+.description + .owner,
+.reason + .owner,
+.reason + .description {
+  margin-top: 6px;
+}
+
 .owner {
   display: flex;
   gap: 4px;
   min-width: 0;
   margin: 0;
   white-space: nowrap;
-}
-
-.description + .owner {
-  margin-top: 6px;
 }
 
 .ownerLabel {

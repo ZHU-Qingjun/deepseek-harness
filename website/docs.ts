@@ -163,6 +163,14 @@ const homeAndGuide = pairedPages([
     order: 6,
   },
   {
+    source: 'docs/user/guide/team-roles.md',
+    route: 'guide/team-roles.md',
+    label: { root: '团队角色与任务状态', en: 'Team roles and task status' },
+    sidebar: { root: 'zh-guide', en: 'en-guide' },
+    section: { root: '入门', en: 'Guide' },
+    order: 7,
+  },
+  {
     source: 'docs/user/guide/python-sdk.md',
     route: 'guide/python-sdk.md',
     label: { root: 'Python', en: 'Python' },

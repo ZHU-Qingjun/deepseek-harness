@@ -67,7 +67,7 @@ interface SwitcherProps extends InjectFace<SubagentCatalogInjected> {
  */
 function Switcher({
   rootSessionId, currentSessionId, displayTitle, openTitle,
-  useSessions, useSessionStatus, openChild, openChildAside, prepareCatalog, t, Portal,
+  useSessions, useSessionStatus, openChild, openChildAside, prepareCatalog, roleName, t, Portal,
 }: SwitcherProps) {
   const projections = useSessions(state => state.projectionsBySession)
   const summaries = useSessions(state => state.byId)
@@ -202,6 +202,7 @@ function Switcher({
               prepareLevel={prepareLevel}
               onOpened={handleOpened}
               focusFirst={open === 'keyboard'}
+              roleName={roleName}
               t={t}
             />
           </div>
@@ -219,7 +220,8 @@ function Switcher({
  */
 export function SubagentHeaderLineage({
   lineageSessionId, displayTitle, openTitle,
-  useSessions, useSession, useSessionStatus, openChild, openChildAside, refreshProjection, prepareCatalog, t, useDocumentPortal,
+  useSessions, useSession, useSessionStatus, openChild, openChildAside, refreshProjection, prepareCatalog, roleName,
+  t, useDocumentPortal,
 }: SubagentHeaderLineageProps) {
   const Portal = useDocumentPortal()
   const address = useSession(session => session.subagent?.address)
@@ -245,6 +247,7 @@ export function SubagentHeaderLineage({
       openChildAside={openChildAside}
       refreshProjection={refreshProjection}
       prepareCatalog={prepareCatalog}
+      roleName={roleName}
       t={t}
       Portal={Portal}
     />

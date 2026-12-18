@@ -7,8 +7,10 @@ import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-s
 import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
-  IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconRefreshOutlineRegular, StateDot, Tooltip,
+  IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconRefreshOutlineRegular, StateDot, Tag, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
+// Type-only: the `agentPreset` Session-projection merge this catalog reads role ids from.
+import type {} from '@deepseek-ai/dsh-agent-preset-registry/types'
 import type { SessionPanelActivityItem } from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { NS } from './locales.ts'
@@ -31,6 +33,13 @@ export type SubagentCatalogInjected = {
   refreshProjection: (parentSessionId: SessionId) => void
   /** Read this catalog and its direct children after explicit activation or retry. */
   prepareCatalog: (parentSessionId: SessionId) => Promise<void>
+  /**
+   * Name the team role a child Session ran, from its preset id. Absent, or an
+   * id the roster does not publish, keeps the raw id in the chip.
+   * @param presetId - the child's recorded `agentPreset`, such as `role-developer`.
+   * @returns the role's display name, or undefined when no role publishes it.
+   */
+  roleName?: ((presetId: string) => string | undefined) | undefined
 }
 
 interface CatalogRowsProps {
@@ -46,6 +55,7 @@ interface CatalogRowsProps {
   refreshProjection: (parentSessionId: SessionId) => void
   toggleBranch: (childSessionId: SessionId) => void
   closeCatalog: () => void
+  roleName?: SubagentCatalogInjected['roleName']
 }
 
 /**
@@ -246,7 +256,7 @@ function entryActivityLabel(
 /** Render one catalog level and recurse only through explicitly expanded rows. */
 function CatalogRows({
   parentSessionId, currentSessionId, catalog, catalogs, summaries, expanded, level,
-  openChild, openChildAside, refreshProjection, toggleBranch, closeCatalog, t,
+  openChild, openChildAside, refreshProjection, toggleBranch, closeCatalog, roleName, t,
 }: CatalogRowsProps & { t: TranslateNS<typeof NS> }) {
   const [now, setNow] = useState(() => Date.now())
   const running = catalog.entries.some(entry => entry.activity === 'running')
@@ -289,6 +299,9 @@ function CatalogRows({
         const summary = summaries[entry.id]
         const { primaryLabel, secondaryLabel, modeLabel: mode } = describeCatalogEntry(entry, summary, t)
         const completed = completedEntry(entry, summary)
+        const preset = summary?.projectionValues?.agentPreset
+        const roleId = typeof preset === 'string' && preset.startsWith('role-') ? preset : undefined
+        const roleText = roleId === undefined ? undefined : roleName?.(roleId) ?? roleId
         const activity = entryActivityLabel(external, entry.activity === 'running', completed, t)
         const secondary = [secondaryLabel, mode, activity]
           .filter(value => value !== undefined)
@@ -377,6 +390,11 @@ function CatalogRows({
                 {secondaryLabel !== undefined && (
                   <span className={css.secondaryLabel}>{secondaryLabel}</span>
                 )}
+                {roleId !== undefined && roleText !== undefined && (
+                  <Tag tone="quiet" className={css.roleChip}>
+                    <span data-subagent-role={roleId}>{roleText}</span>
+                  </Tag>
+                )}
               </span>
               {metrics !== '' && (
                 <span className={css.metrics}>
@@ -440,6 +458,7 @@ function CatalogRows({
                   refreshProjection={refreshProjection}
                   toggleBranch={toggleBranch}
                   closeCatalog={closeCatalog}
+                  roleName={roleName}
                   t={t}
                 />
               </div>
@@ -612,6 +631,8 @@ export interface CatalogTreeProps {
   onOpened: () => void
   /** Focus the first row on mount, as a keyboard-opened popover does. */
   focusFirst?: boolean
+  /** Names the team role a child Session ran, for its member-row chip. */
+  roleName?: SubagentCatalogInjected['roleName']
   t: TranslateNS<typeof NS>
 }
 
@@ -624,7 +645,7 @@ export interface CatalogTreeProps {
  */
 export function CatalogTree({
   rootSessionId, currentSessionId, catalog, catalogs, summaries,
-  openChild, openChildAside, prepareLevel, onOpened, focusFirst = false, t,
+  openChild, openChildAside, prepareLevel, onOpened, focusFirst = false, roleName, t,
 }: CatalogTreeProps) {
   const [expanded, setExpanded] = useState<ReadonlySet<SessionId>>(() => new Set())
   const treeRef = useRef<HTMLDivElement>(null)
@@ -681,6 +702,7 @@ export function CatalogTree({
         refreshProjection={prepareLevel}
         toggleBranch={toggleBranch}
         closeCatalog={onOpened}
+        roleName={roleName}
         t={t}
       />
     </div>

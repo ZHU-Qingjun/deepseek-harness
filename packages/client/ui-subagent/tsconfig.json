@@ -21,6 +21,9 @@
       "path": "../../llm/token-meter"
     },
     {
+      "path": "../../preset/agent-preset-registry"
+    },
+    {
       "path": "../../subagent/subagent"
     },
     {

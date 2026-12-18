@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import type { SessionPanelActivityItem, SessionPanelActivityItemStatus } from './activities.ts'
+import type { SessionPanelActivity, SessionPanelActivityItem, SessionPanelActivityItemStatus } from './activities.ts'
 import type { NS } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -289,14 +289,16 @@ export interface SessionPanelToggleInjected {
 export interface SessionPanelInjected {
   /**
    * Shared visibility, the projected section roster, each dock probe's room,
-   * and live activity items; bound as `useVisibility`, `useSections`,
-   * `useProbes`, and `useActivityItems`.
+   * live activity items, and the registered activities whose item filters the
+   * title rows render; bound as `useVisibility`, `useSections`, `useProbes`,
+   * `useActivityItems`, and `useActivities`.
    */
   readonly hooks: {
     readonly visibility: ObservableSnapshot<SessionPanelVisibility>
     readonly sections: ObservableSnapshot<readonly SessionPanelSection[]>
     readonly probes: ObservableSnapshot<SessionPanelProbes>
     readonly activityItems: ObservableSnapshot<SessionPanelActivityItemsBySession>
+    readonly activities: ObservableSnapshot<readonly SessionPanelActivity[]>
   }
   /**
    * Hold the Session's activity items live while the panel is mounted.

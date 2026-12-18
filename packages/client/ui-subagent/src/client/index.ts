@@ -1,6 +1,7 @@
 /** Web subagent catalog, navigation, activity reporting, and addressed-session composer owner. */
 import { createElement, type ReactNode } from 'react'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -124,6 +125,20 @@ export function apply(ctx: ClientContext): void {
       preferNewPane: true,
     })
   }
+  // Role names come from the preset roster each derived role preset publishes, refreshed with the connection.
+  const roleNames = createSnapshotStore<ReadonlyMap<string, string>>(new Map())
+  ctx.inject(['remote', 'remote.agentPresets'], (scope) => {
+    const refresh = async (): Promise<void> => {
+      const response = await scope.remote.agentPresets.list()
+      if (!response.ok) return
+      roleNames.set(new Map(response.value.presets.map(preset => [preset.id, preset.name ?? preset.id])))
+    }
+    scope.effect(() => {
+      void refresh()
+      return scope.on('connection/reset', () => { void refresh() })
+    }, 'ui-subagent: role names')
+  })
+  const roleName = (presetId: string): string | undefined => roleNames.getSnapshot().get(presetId)
   const catalogActions = (_parentSessionId: SessionId): SubagentCatalogInjected => ({
     openChild(address: SubagentAddress) {
       ctx.uiWorkspace.openSession(address)
@@ -145,6 +160,7 @@ export function apply(ctx: ClientContext): void {
     refreshProjection(parentSessionId: SessionId) {
       void ctx.sessions.refreshProjections(parentSessionId)
     },
+    roleName,
   })
   ctx.slots.inject(
     'conversation.session.panel.activity.icon',

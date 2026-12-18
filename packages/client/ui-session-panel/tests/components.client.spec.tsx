@@ -26,7 +26,7 @@ import {
   groupActivityItems, selectAutoCollapsedSections,
 } from '../src/client/ActivitySection.tsx'
 import { ActivityStatusIcon } from '../src/client/ActivityStatusIcon.tsx'
-import type { SessionPanelActivityItem } from '../src/client/activities.ts'
+import type { SessionPanelActivity, SessionPanelActivityItem } from '../src/client/activities.ts'
 import { SessionPanelState } from '../src/client/visibility.ts'
 import { en, zh } from '../src/client/locales.ts'
 
@@ -316,6 +316,7 @@ describe('SessionPanel', () => {
       useSections: selectorOf(SECTIONS),
       useProbes: <S,>(select: (probes: SessionPanelProbes) => S): S => select(new Map([...probeIds].map(id => [id, dockable]))),
       useActivityItems: selectorOf(activityItems),
+      useActivities: selectorOf([] as const),
       watchActivityItems,
       createProbeRef,
       closeOverlay,
@@ -987,6 +988,87 @@ describe('SessionPanel', () => {
     expect(view.container.querySelector('[data-session-panel-section="team"]')?.querySelectorAll('[data-activity-row]')).toHaveLength(7)
     expect(view.container.querySelector('[data-session-panel-section="team"] [data-activity-fold]')).toBeNull()
     expect(view.container.querySelectorAll('[data-session-panel-section="jobs"] [data-activity-row]')).toHaveLength(7)
+  })
+
+  /** An activity whose filter keeps its selection and matches items by status. */
+  function filteredActivity(
+    items: readonly SessionPanelActivityItem[],
+    selection: { selected: string },
+  ): SessionPanelActivity {
+    return {
+      id: 'jobs',
+      title: () => '后台任务',
+      order: 300,
+      observe: () => ({ getSnapshot: () => items, subscribe: () => () => {} }),
+      filter: () => ({
+        label: '按状态筛选',
+        options: [{ id: 'all', label: '全部' }, { id: 'done', label: '已完成' }, { id: 'failed', label: '失败' }],
+        selected: selection.selected,
+        onChange: (id) => { selection.selected = id },
+        matches: item => selection.selected === 'all' || item.status === selection.selected,
+      }),
+    }
+  }
+
+  it('renders an activity filter in the title row and lists, counts, and empties by its selection', () => {
+    const sections: readonly SessionPanelSection[] = [
+      { id: 'environment', label: '环境', kind: 'slot' },
+      { id: 'jobs', label: '后台任务', kind: 'activity' },
+    ]
+    const items: readonly SessionPanelActivityItem[] = [
+      { id: 'a', status: 'running', text: 'A', time: null },
+      { id: 'b', status: 'done', text: 'B', time: null },
+      { id: 'c', status: 'done', text: 'C', time: null },
+    ]
+    const selection = { selected: 'all' }
+    const activity = filteredActivity(items, selection)
+    const base = panelProps(true, DOCKED, vi.fn(), new Map([['jobs', items]]))
+    const view = render(
+      <SessionPanel {...base.props} useSections={selectorOf(sections)} useActivities={selectorOf([activity])} />,
+    )
+    const control = screen.getByRole('combobox', { name: '按状态筛选' })
+    expect(control.getAttribute('data-activity-filter')).toBe('jobs')
+    expect(control.querySelectorAll('option')).toHaveLength(3)
+    const section = (): Element => view.container.querySelector('[data-session-panel-section="jobs"]')!
+    expect(section().querySelectorAll('[data-activity-row]')).toHaveLength(3)
+    expect(section().querySelector('[data-activity-badge="total"] [aria-hidden="true"]')?.textContent).toBe('3')
+
+    fireEvent.change(control, { target: { value: 'done' } })
+    expect(selection.selected).toBe('done')
+    expect(section().querySelectorAll('[data-activity-row]')).toHaveLength(2)
+    expect(section().querySelector('[data-activity-badge="total"] [aria-hidden="true"]')?.textContent).toBe('2')
+
+    // A filter that excludes everything keeps the section and its control, and says why it lists nothing.
+    fireEvent.change(screen.getByRole('combobox', { name: '按状态筛选' }), { target: { value: 'failed' } })
+    expect(section()).not.toBeNull()
+    expect(screen.getByRole('combobox', { name: '按状态筛选' })).not.toBeNull()
+    expect(section().querySelectorAll('[data-activity-row]')).toHaveLength(0)
+    expect(view.container.querySelector('[data-activity-filter-empty]')?.textContent).toBe(zh['activity.filter.empty'])
+  })
+
+  it('counts only the listed items toward the auto-collapse budget', () => {
+    const sections: readonly SessionPanelSection[] = [
+      { id: 'environment', label: '环境', kind: 'slot' },
+      { id: 'jobs', label: '后台任务', kind: 'activity' },
+    ]
+    const items = Array.from({ length: 12 }, (_, index): SessionPanelActivityItem => (
+      { id: `j${index}`, status: index < 3 ? 'done' : 'running', text: `task ${index}`, time: null }
+    ))
+    const selection = { selected: 'done' }
+    const activity = filteredActivity(items, selection)
+    const base = panelProps(true, DOCKED, vi.fn(), new Map([['jobs', items]]))
+    const view = render(
+      <SessionPanel {...base.props} useSections={selectorOf(sections)} useActivities={selectorOf([activity])} />,
+    )
+    // Three listed items stay under the budget, so the section lists all of them with no fold control.
+    expect(view.container.querySelectorAll('[data-activity-row]')).toHaveLength(3)
+    expect(view.container.querySelector('[data-activity-fold]')).toBeNull()
+    // Listing all twelve pushes the section past the budget, and it folds for the fold control to reveal.
+    fireEvent.change(screen.getByRole('combobox', { name: '按状态筛选' }), { target: { value: 'all' } })
+    expect(view.container.querySelectorAll('[data-activity-row]')).toHaveLength(4)
+    expect(view.container.querySelector('[data-activity-fold]')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '展开（后台任务）' }))
+    expect(view.container.querySelectorAll('[data-activity-row]')).toHaveLength(12)
   })
 })
 

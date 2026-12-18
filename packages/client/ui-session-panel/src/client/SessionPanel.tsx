@@ -1,6 +1,7 @@
 /** Floating Session panel in the Chat View's aside: unified roster of custom environment/context sections and live activity sections. */
 import {
-  useCallback, useEffect, useId, useMemo, useRef, useState, type AnimationEvent, type DragEvent, type FocusEvent, type ReactNode,
+  useCallback, useEffect, useId, useMemo, useReducer, useRef, useState,
+  type AnimationEvent, type DragEvent, type FocusEvent, type ReactNode,
 } from 'react'
 import {
   IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconDragHandleOutlineRegular,
@@ -223,13 +224,16 @@ function useSectionReorder(moveSection: (id: string, target: string, placement: 
  * Render the panel while it docks or shows as an overlay, and always its
  * dock probe. Custom slot sections keep their title row and body (CSS hides
  * one whose body rendered nothing); activity-backed sections omit themselves
- * while their activity list is empty and render through {@link ActivitySection}
- * with a total count badge beside their section title.
- * @param props - Session values, shared visibility, sections, live activities, dock probes, and copy.
+ * while their activity reports nothing, render through {@link ActivitySection}
+ * with a total count badge beside their section title, and offer the item
+ * filter their activity declares in that title row. A filter that excludes
+ * every item leaves the section with its empty line, so the filter stays
+ * reachable; the listed items, not the reported ones, feed the fold budget.
+ * @param props - Session values, shared visibility, sections, live activities, registered activities, dock probes, and copy.
  * @returns the dock probe and, unless hidden, the panel.
  */
 export function SessionPanel({
-  sessionId, useVisibility, useSections, useProbes, useActivityItems, watchActivityItems,
+  sessionId, useVisibility, useSections, useProbes, useActivityItems, useActivities, watchActivityItems,
   createProbeRef, closeOverlay, moveSection, renderSlot, useContextMenu, useMediaQuery, t,
 }: SessionPanelProps): ReactNode {
   const probe = useId()
@@ -251,12 +255,21 @@ export function SessionPanel({
   const toggleSectionCollapsed = useCallback((id: string): void => {
     setCollapsedSections(current => ({ ...current, [id]: current[id] !== true }))
   }, [])
+  const activityList = useActivities(list => list)
+  const activitiesById = useMemo(() => new Map(activityList.map(activity => [activity.id, activity])), [activityList])
+  // A filter keeps its selection in its own activity; this counter repaints the control after the reader changes it.
+  const [, repaintForFilter] = useReducer((count: number) => count + 1, 0)
+  const sectionViews = sections.map((section) => {
+    const reported = section.kind === 'activity' ? (itemsByActivity?.get(section.id) ?? EMPTY_ITEMS) : EMPTY_ITEMS
+    const filter = section.kind === 'activity' ? activitiesById.get(section.id)?.filter?.(sessionId) : undefined
+    const items = filter === undefined ? reported : reported.filter(item => filter.matches(item))
+    return { section, reported, items, filter }
+  })
   const activityEntries: { readonly id: string; readonly items: readonly SessionPanelActivityItem[] }[] = []
-  for (const section of sections) {
+  for (const { section, items } of sectionViews) {
     if (section.kind !== 'activity') continue
     // Sections collapsed to title-only do not count toward the 10-item budget; manually expanding a fold does not alter the budget.
     if (collapsedSections[section.id] === true) continue
-    const items = itemsByActivity?.get(section.id) ?? EMPTY_ITEMS
     if (items.length > 0) activityEntries.push({ id: section.id, items })
   }
   const autoCollapsed = selectAutoCollapsedSections(activityEntries, ACTIVITY_PANEL_FOLD_THRESHOLD)
@@ -297,10 +310,9 @@ export function SessionPanel({
           data-session-panel={owner.presentation}
           data-session-panel-motion={motion.phase}
         >
-          {sections.map((section) => {
+          {sectionViews.map(({ section, reported, items, filter }) => {
             const titleId = `${panelElementId(sessionId)}-${section.id}`
-            const items = section.kind === 'activity' ? (itemsByActivity?.get(section.id) ?? EMPTY_ITEMS) : EMPTY_ITEMS
-            if (section.kind === 'activity' && items.length === 0) return null
+            if (section.kind === 'activity' && reported.length === 0) return null
             const sectionCollapsed = collapsedSections[section.id] === true
             return (
               <section
@@ -325,6 +337,22 @@ export function SessionPanel({
                       <span className={css.title}>{section.label}</span>
                     </button>
                   </h2>
+                  {filter !== undefined && (
+                    <select
+                      className={css.filter}
+                      aria-label={filter.label}
+                      value={filter.selected}
+                      data-activity-filter={section.id}
+                      onChange={(event) => {
+                        filter.onChange(event.target.value)
+                        repaintForFilter()
+                      }}
+                    >
+                      {filter.options.map(option => (
+                        <option key={option.id} value={option.id}>{option.label}</option>
+                      ))}
+                    </select>
+                  )}
                   {section.kind === 'activity' && (
                     <span className={css.badges} data-activity-badges="">
                       <span className={`${css.badge} ${css.badgeTotal}`} data-activity-badge="total">
@@ -348,23 +376,25 @@ export function SessionPanel({
                   )}
                 </div>
                 <div className={css.body} hidden={sectionCollapsed}>
-                  {section.kind === 'activity'
-                    ? (
-                      <ActivitySection
-                        activityId={section.id}
-                        sectionTitle={section.label}
-                        items={items}
-                        dismissOverlay={owner.dismissOverlay}
-                        canHover={canHover}
-                        fold={autoCollapsed.has(section.id)}
-                        expanded={expandedSections[section.id] ?? false}
-                        onExpandedChange={setSectionExpanded}
-                        renderSlot={renderSlot}
-                        useContextMenu={useContextMenu}
-                        t={t}
-                      />
-                    )
-                    : renderSlot('conversation.session.panel.section', owner, { only: section.id })}
+                  {section.kind !== 'activity'
+                    ? renderSlot('conversation.session.panel.section', owner, { only: section.id })
+                    : items.length === 0
+                      ? <p className={css.filterEmpty} data-activity-filter-empty="">{t('activity.filter.empty')}</p>
+                      : (
+                        <ActivitySection
+                          activityId={section.id}
+                          sectionTitle={section.label}
+                          items={items}
+                          dismissOverlay={owner.dismissOverlay}
+                          canHover={canHover}
+                          fold={autoCollapsed.has(section.id)}
+                          expanded={expandedSections[section.id] ?? false}
+                          onExpandedChange={setSectionExpanded}
+                          renderSlot={renderSlot}
+                          useContextMenu={useContextMenu}
+                          t={t}
+                        />
+                      )}
                 </div>
               </section>
             )

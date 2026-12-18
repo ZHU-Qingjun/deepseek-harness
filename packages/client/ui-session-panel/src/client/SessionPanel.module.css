@@ -691,3 +691,30 @@
     color: var(--dsw-alias-label-secondary);
   }
 }
+
+/* Item filter of an activity section, in its title row. */
+.filter {
+  flex: none;
+  max-width: 132px;
+  height: 20px;
+  padding: 0 2px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xxs-12);
+  cursor: pointer;
+}
+
+.filter:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+
+/* Shown when a filter excludes every item, so the section keeps its title-row control. */
+.filterEmpty {
+  margin: 0;
+  padding: 2px 6px 4px;
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xxs-12);
+}

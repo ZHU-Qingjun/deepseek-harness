@@ -22,10 +22,12 @@
       "types": "./lib/types/lead-policy.d.ts",
       "default": "./lib/lead-policy.js"
     },
+    "./locale/*.json": "./locale/*.json",
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
   "files": [
+    "locale/*.json",
     "lib/index.js",
     "lib/lead-policy.js",
     "lib/types/**/*.d.ts",
