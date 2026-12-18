@@ -30,6 +30,8 @@ export const zh = {
   'status.pending': '待处理',
   'status.in_progress': '进行中',
   'status.completed': '已完成',
+  'status.blocked': '已阻塞',
+  'status.failed': '失败',
 } satisfies Record<string, string>
 
 /** Agent teamwork locale key union. */
@@ -62,6 +64,8 @@ export const en = {
   'status.pending': 'Pending',
   'status.in_progress': 'In progress',
   'status.completed': 'Completed',
+  'status.blocked': 'Blocked',
+  'status.failed': 'Failed',
 } satisfies Record<TeamKey, string>
 
 /** Japanese copy, checked against the English keys. */
@@ -91,6 +95,8 @@ export const ja = {
   'status.pending': '保留中',
   'status.in_progress': '進行中',
   'status.completed': '完了',
+  'status.blocked': 'ブロック中',
+  'status.failed': '失敗',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -120,6 +126,8 @@ export const es = {
   'status.pending': 'Pendiente',
   'status.in_progress': 'En progreso',
   'status.completed': 'Completado',
+  'status.blocked': 'Bloqueado',
+  'status.failed': 'Fallido',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -149,6 +157,8 @@ export const fr = {
   'status.pending': 'En attente',
   'status.in_progress': 'En cours',
   'status.completed': 'Terminé',
+  'status.blocked': 'Bloqué',
+  'status.failed': 'Échoué',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -178,6 +188,8 @@ export const de = {
   'status.pending': 'Ausstehend',
   'status.in_progress': 'In Bearbeitung',
   'status.completed': 'Abgeschlossen',
+  'status.blocked': 'Blockiert',
+  'status.failed': 'Fehlgeschlagen',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -207,6 +219,8 @@ export const ru = {
   'status.pending': 'Ожидается',
   'status.in_progress': 'В процессе',
   'status.completed': 'Завершено',
+  'status.blocked': 'Заблокировано',
+  'status.failed': 'Сбой',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -236,4 +250,6 @@ export const pt = {
   'status.pending': 'Pendente',
   'status.in_progress': 'Em andamento',
   'status.completed': 'Concluído',
+  'status.blocked': 'Bloqueado',
+  'status.failed': 'Falhou',
 } satisfies Record<keyof typeof en, string>

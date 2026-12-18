@@ -53,4 +53,4 @@ preset 不能充当持久记录还有一个原因：preset 注册表对一条声
 
 部署新增了一个存储域和一段模型可见的提示词节。挂载 `team-roles` 的 Session 会读到一段固定文字，其可复用的请求前缀与不含该包的组合不再相同；[升级指南](../../../../docs/upgrade-guide/v0.3.0-rc.4/agent-team-roles-task-status/guide.zh.md)记录了这一点，以及 base bundle 挂载的那一行。
 
-有意的缺口：角色无法删除（没有随包发布记录移除操作，私有删除路径在等待拥有该操作的特性），`capabilities.model` 被存储但不生成任何行，目前也还没有任何东西把角色分配给任务——这些属于派发工作，[任务 v3 提案](../../proposed/architecture/2026-12-18-team-task-v3-checkpoint-format.zh.md)以之作为前提。
+有意的缺口：角色无法删除（没有随包发布记录移除操作，私有删除路径在等待拥有该操作的特性），`capabilities.model` 被存储但不生成任何行，目前也还没有任何东西把角色分配给任务——这些属于派发工作。

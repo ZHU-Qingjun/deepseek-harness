@@ -12,17 +12,20 @@
   en: e50b723dfffd6758
   zh: 6e4d5891b5d913fc
 /agent-teams/shared-task-dag:
-  en: 8f41e356de410a60
-  zh: 3483554a3433a2dc
+  en: fd5bd5e0a6296e26
+  zh: a5d19d6ad2008d8f
 /agent-teams/task-status-transitions:
-  en: f1b0d3414fc7ae29
-  zh: 7091654c82a01729
+  en: d13b0b34a99cd306
+  zh: 14b82dc6e6d99604
+/agent-teams/approval-waits:
+  en: 317329f305a569ec
+  zh: b3bde10c7191203e
 /agent-teams/roles:
   en: d4d89a5f6246e60a
   zh: d3b2d981856faaf7
 /agent-teams/format-generations:
-  en: 75648f50f62a0be3
-  zh: b6f3b12dc1ff2c33
+  en: aac24ebd0507c452
+  zh: 5f71980e658c5f91
 /agent-teams/web-projection:
   en: a96202e31383a906
   zh: 16f1474b7509332b

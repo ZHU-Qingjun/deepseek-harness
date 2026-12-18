@@ -66,18 +66,32 @@ interface TeamTaskSnapshot {
   readonly ownerId?: SessionId
   /** Immutable agent path captured at assignment; absent on unnamed historical owners. */
   readonly ownerName?: string
+  /** Composed Agent preset of the owner at assignment; advisory, never an authorization input. */
+  readonly ownerRole?: string
+  /** Present exactly while {@link status} is `blocked`. */
+  readonly blockedKind?: TeamTaskBlockKind
+  /** Why the task is blocked; present exactly while {@link status} is `blocked`. */
+  readonly blockedReason?: string
+  /** Why the task failed; present exactly while {@link status} is `failed`. */
+  readonly failure?: string
   readonly blockedBy: TeamTaskId[]
   readonly writeScopes: string[]
 }
 ```
 
-`pending` is unstarted or released, `in_progress` carries an owner, `completed` satisfies blockers, and `deleted` is a retained tombstone. Views expose `ownerId`, readiness, and advisory write-scope overlap without changing the durable snapshot.
+`pending` is unstarted or released, `in_progress` carries an owner, `blocked` records one `blockedKind` with the reason it waits, `failed` records why its attempt stopped, `completed` satisfies blockers, and `deleted` is a retained tombstone. `blockedKind` is `external`, `waiting-approval`, or `waiting-input`; a task mutation may request only `external` and `waiting-input`, because `waiting-approval` belongs to the [approval wait](#approval-waits). `ownerRole` records the owner's composed Agent preset when it is observable at assignment; it is advisory display data and never an authorization input. Views expose `ownerId`, readiness, and advisory write-scope overlap without changing the durable snapshot.
 
 <a id="task-status-transitions"></a>
 
 ## Task status transitions
 
-Every mutation is one compare-and-set on `revision`, and each action has one admitted transition. `claim` moves a ready `pending` task to `in_progress` under the caller and refuses a task another member owns; `release` returns an `in_progress` task the caller owns to `pending` without an owner; `complete` moves an `in_progress` task the caller owns to `completed`, which satisfies its dependents; `reopen` returns a `completed` task to `pending` without an owner; `reassign` lets only the Lead replace or clear the owner of a `pending` or `in_progress` task; `delete` refuses while a live task still names the task in `blockedBy`. A task is ready when every `blockedBy` target is `completed`; readiness and write-scope warnings are derived for the view and never stored.
+Every mutation is one compare-and-set on `revision`, and each action has one admitted transition. `claim` moves a ready `pending` task to `in_progress` under the caller and refuses a task another member owns; `release` returns an `in_progress` task the caller owns to `pending` without an owner; `complete` moves an `in_progress` task the caller owns to `completed`, which satisfies its dependents; `reopen` returns a `completed` task to `pending` without an owner; `reassign` lets only the Lead replace or clear the owner of a `pending` or `in_progress` task; `delete` refuses while a live task still names the task in `blockedBy`. `fail` moves an `in_progress` task to `failed` with the required reason; `block` parks a `pending` or `in_progress` task as `blocked`; `unblock` returns a `blocked` task to `in_progress` for its existing owner; `retry` lets only the Lead return a `failed` task to `pending` without an owner or failure. The owner or the Lead may fail, block, and unblock; `retry` is Lead-only. Every transition that leaves `blocked` or `failed` drops the annotations those states carry. A task is ready when every `blockedBy` target is `completed` — no other status satisfies a dependency; readiness and write-scope warnings are derived for the view and never stored.
+
+<a id="approval-waits"></a>
+
+## Approval waits
+
+With `autoBlockOnApproval` enabled, the waiting owner's in-progress tasks are recorded as `blocked` with `blockedKind: 'waiting-approval'` for the duration of a pending `approval/request` or `user-questions/request`. The listener is global and registered with `prepend`, so the blocked revision exists before any other listener observes the request, and it always calls `next()`: a task state never decides whether a person is asked. When the request settles — with a decision, a cancellation, an `'unavailable'` outcome, or a throw — the task returns to `in_progress` under the same owner, because the owner still holds it. A task that changed before the wait committed is left alone, so a concurrent completion, reassignment, or deletion is not overwritten; a stale revision is retried once against the freshly read revision. Every failure is logged at warning level and never changes the answer. The task is only marked while the waiting Agent is the owner and the task is `in_progress`; the flag defaults to false and writes nothing. The [Agent Note](../../.agents/notes/implemented/architecture/2026-12-18-team-task-wait-block.md) owns that placement and containment decision.
 
 <a id="roles"></a>
 
@@ -93,7 +107,7 @@ An edit replaces the preset revision inside that role's serial slot: the previou
 
 ## Format generations
 
-`team/task` records carry `version: 2`, and the `agentTeam` projection carries state version 7. A stored projection row of an earlier state version is folded from the Session log again instead of read in place, and a committed event generation is never rewritten or deleted. A later generation reserves `team/task` version 3 for a task bound to a role beside `agentTeam` state version 8: version 2 records stay readable by the readers that decode them, only a new mutation writes a version 3 record, and a checkpoint written under state version 7 is rebuilt from the log rather than migrated in place. No downgrade path exists between the generations. The [proposal](../../.agents/notes/proposed/architecture/2026-12-18-team-task-v3-checkpoint-format.md) owns the compatibility rule and the rebuild behavior.
+`team/task` records carry `version: 3`, and the `agentTeam` projection carries state version 8. Version 3 carries the blocked and failed annotations; version 2 records carry neither and stay readable, and every new mutation writes version 3. A stored projection row of an earlier state version is folded from the Session log again instead of read in place, so a state version 7 checkpoint is rebuilt rather than migrated, and a committed event generation is never rewritten or deleted. No downgrade path exists between the generations. The [Agent Note](../../.agents/notes/implemented/architecture/2026-12-18-team-task-status-v3.md) owns the compatibility rule and the rebuild behavior.
 
 <a id="web-projection"></a>
 
@@ -116,6 +130,14 @@ interface TeamTaskView {
   readonly ownerId?: SessionId
   /** Immutable agent path captured at assignment; absent on unnamed historical owners. */
   readonly ownerName?: string
+  /** Composed Agent preset of the owner at assignment; advisory, never an authorization input. */
+  readonly ownerRole?: string
+  /** Present exactly while {@link status} is `blocked`. */
+  readonly blockedKind?: TeamTaskBlockKind
+  /** Why the task is blocked; present exactly while {@link status} is `blocked`. */
+  readonly blockedReason?: string
+  /** Why the task failed; present exactly while {@link status} is `failed`. */
+  readonly failure?: string
   readonly ready: boolean
   readonly writeScopeWarnings: string[]
 }

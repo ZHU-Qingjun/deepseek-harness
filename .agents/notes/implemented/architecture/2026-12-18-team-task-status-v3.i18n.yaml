@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-18-team-task-status-v3.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-18-team-task-status-v3.md
+/agent-note-team-task-version-3-and-agentteam-state-version-8-keep-version-2-readable-and-rebuild-old-checkpoints:
+  en: 196ef260d8d14743
+  zh: 4fa43614b5600563
+/agent-note-team-task-version-3-and-agentteam-state-version-8-keep-version-2-readable-and-rebuild-old-checkpoints/problem:
+  en: bd4cd0d652971d70
+  zh: 7663f311db9d048d
+/agent-note-team-task-version-3-and-agentteam-state-version-8-keep-version-2-readable-and-rebuild-old-checkpoints/decision:
+  en: f555045a7e1465e9
+  zh: 8331836a87baf83b
+/agent-note-team-task-version-3-and-agentteam-state-version-8-keep-version-2-readable-and-rebuild-old-checkpoints/alternatives-considered:
+  en: 1de8c8edbc8c336f
+  zh: 9eb11f1978b1e33d
+/agent-note-team-task-version-3-and-agentteam-state-version-8-keep-version-2-readable-and-rebuild-old-checkpoints/testing:
+  en: 80169e016d4edf9e
+  zh: 4aaa70701329474a
+/agent-note-team-task-version-3-and-agentteam-state-version-8-keep-version-2-readable-and-rebuild-old-checkpoints/consequences:
+  en: 4f451548508048c6
+  zh: 8ecbcc622fa78067

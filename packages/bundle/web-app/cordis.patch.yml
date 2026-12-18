@@ -33,6 +33,13 @@
   config:
     packages: ['@deepseek-ai/dsh-file-reference']
 
+# A Web session shows the approval and question panels, so the owner's task
+# records the wait and returns to in progress when the panel settles.
+- id: agent-team
+  config:
+    maxTasks: 256
+    autoBlockOnApproval: true
+
 # ── web-only host rows, the transport layer, and the browser roster ─────────
 
 # `dsh.client` rows are the browser roster the modules node half scans into

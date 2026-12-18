@@ -55,6 +55,7 @@ kind: "package-reference"
 |---|---|---|
 | `maxTasks` | `256` | 任务板上最多的未删除任务数 |
 | `defaultEnabled` | `false` | 为没有已有选择的新根会话保存 Team 模式开启状态 |
+| `autoBlockOnApproval` | `false` | 负责人等待审批或用户回答期间，把其进行中的任务标记为已阻塞 |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-agent-team)是每个受支持字段及其 JSDoc 的穷尽式真源。设置 `maxMembers`、`maxMessageBytes` 或 `disposalTimeoutMs` 的配置行不会激活，dsh 会在启动警告中指出该键；[升级指南](../../../docs/upgrade-guide/v0.2.1-rc.2/agent-team-subagents/guide.zh.md)列出替代方式。
 
@@ -72,9 +73,13 @@ kind: "package-reference"
 
 任何成员都可以添加任务，包含标题、详情、对其他任务的可选依赖，以及可选的文件触及提示。只有 pending 且全部依赖完成的任务才可 claim。认领被拒绝时，`TEAM_TASK_BLOCKED` 会指出当前非 pending 状态或依赖未完成；仍先检查所有权。
 
-成员可认领任务开始工作、完成任务、释放任务或重新打开任务。根 agent 可将任务重新分配给自身或任意可达的可继续执行后代。其他成员自行认领任务。所有变更均采用比较并交换，过期更新无法覆盖较新的工作。
+成员可认领任务开始工作、完成任务、释放任务或重新打开任务。阻塞会带着原因与一种类别挂起 pending 或 in-progress 任务：`external` 表示团队之外的前置条件，`waiting-input` 表示在等人回答。解除阻塞会让任务回到同一负责人的进行中状态。失败会记录尝试终止的原因，且只有 Lead 能重试失败任务，把它转回不带负责人的 pending。根 agent 可将任务重新分配给自身或任意可达的可继续执行后代。其他成员自行认领任务。所有变更均采用比较并交换，过期更新无法覆盖较新的工作。
+
+只有 completed 任务满足依赖。被阻塞或失败的阻碍任务会让其依赖方保持未就绪。每条离开 `blocked` 或 `failed` 的迁移都会清除该状态携带的标注。
 
 pending 和 in-progress 任务会提示与其他 in-progress 任务的写入范围重叠。completed 和 deleted 任务不再返回重叠警告。警告不会阻止操作。已删除任务保留在历史中，但从活动列表中消失。
+
+启用 `autoBlockOnApproval` 后，任务负责人发起的挂起 `approval/request` 或 `user-questions/request` 会以 `waiting-approval` 及其等待原因把该任务标记为阻塞，并在请求落定后把任务交回进行中。它只触碰正在等待的负责人所持有的任务，本包从不拦截或代答请求，提交前已发生变化的任务保持原状。选项关闭时不写入任何内容。
 
 ### 等待与中断
 
@@ -116,6 +121,7 @@ pending 和 in-progress 任务会提示与其他 in-progress 任务的写入范�
 | [`src/journal.ts`](src/journal.ts) | 串行化的 Lead 日志事务与提交通知 |
 | [`src/projection.ts`](src/projection.ts) | 回放保存的模式与任务记录，发布 `agentTeam` 客户端视图 |
 | [`src/task-view.ts`](src/task-view.ts) | 任务板与客户端视图共用的纯任务就绪性和写入重叠推导 |
+| [`src/wait-block.ts`](src/wait-block.ts) | 把审批与提问等待记录为阻塞任务修订 |
 
 ### Team 身份与成员关系
 
@@ -139,7 +145,7 @@ Team 在激活前要求 `sessionPersistence` 可用。`Service.init` 等待 `age
 
 任务修改在向当前在线根 Session 追加 `team/task` 前响应取消，随后等待刷盘完成。取消不能撤回已追加的记录。刷盘失败或没有监听器参与时，以 `TEAM_TASK_PERSISTENCE_UNCONFIRMED` 报告任务 id 和修订号：任务已可见，但持久性未知。重试前先读取该任务。任务记录仅保留在日志中。不重写已提交任务或历史载荷代次。
 
-投影忽略历史名册与邮箱记录，不校验或保留其载荷。投影仅保存任务板、模式选择和恢复元数据。缺少 `ownerName` 的第 7 版检查点仍可复用；后缀回放从后续任务事件记录名称，不回填历史任务。不兼容的投影检查点从未改写的 Session 日志重建；参见[升级指南](../../../docs/upgrade-guide/v0.2.1-rc.3/team-projection/guide.zh.md)。
+投影忽略历史名册与邮箱记录，不校验或保留其载荷。投影仅保存任务板、模式选择和恢复元数据。第 8 版检查点携带被阻塞与失败的任务；更早状态版本的检查点从未改写的 Session 日志重建，版本 2 任务记录仍可折叠而不带标注。后缀回放从后续任务事件记录名称，不回填历史任务。不兼容的投影检查点从未改写的 Session 日志重建；参见[升级指南](../../../docs/upgrade-guide/v0.2.1-rc.3/team-projection/guide.zh.md)。
 
 ### Dispose
 

@@ -66,18 +66,32 @@ interface TeamTaskSnapshot {
   readonly ownerId?: SessionId
   /** Immutable agent path captured at assignment; absent on unnamed historical owners. */
   readonly ownerName?: string
+  /** Composed Agent preset of the owner at assignment; advisory, never an authorization input. */
+  readonly ownerRole?: string
+  /** Present exactly while {@link status} is `blocked`. */
+  readonly blockedKind?: TeamTaskBlockKind
+  /** Why the task is blocked; present exactly while {@link status} is `blocked`. */
+  readonly blockedReason?: string
+  /** Why the task failed; present exactly while {@link status} is `failed`. */
+  readonly failure?: string
   readonly blockedBy: TeamTaskId[]
   readonly writeScopes: string[]
 }
 ```
 
-`pending` 表示未开始或已释放，`in_progress` 携带负责人，`completed` 满足依赖，`deleted` 是保留的墓碑记录。视图提供 `ownerId`、就绪性和写入范围重叠提示，不改变持久快照。
+`pending` 表示未开始或已释放，`in_progress` 携带负责人，`blocked` 记录一种 `blockedKind` 与它等待的原因，`failed` 记录尝试终止的原因，`completed` 满足依赖，`deleted` 是保留的墓碑记录。`blockedKind` 为 `external`、`waiting-approval` 或 `waiting-input`；任务变更只能请求 `external` 与 `waiting-input`，因为 `waiting-approval` 属于[审批等待](#approval-waits)。`ownerRole` 在可观测时记录赋值时负责人的组合 Agent preset；它只是展示用的提示信息，从不参与鉴权。视图提供 `ownerId`、就绪性和写入范围重叠提示，不改变持久快照。
 
 <a id="task-status-transitions"></a>
 
 ## 任务状态迁移
 
-每次变更都是对 `revision` 的一次 compare-and-set，每个 action 只有一条被接受的迁移。`claim` 把就绪的 `pending` 任务转为由调用方持有的 `in_progress`，并拒绝其他成员持有的任务；`release` 把调用方持有的 `in_progress` 任务转回不带负责人的 `pending`；`complete` 把调用方持有的 `in_progress` 任务转为 `completed`，从而满足其依赖方；`reopen` 把 `completed` 任务转回不带负责人的 `pending`；`reassign` 只允许 Lead 替换或清除 `pending` 或 `in_progress` 任务的负责人；`delete` 在仍有未删除任务在 `blockedBy` 中指明该任务时拒绝。当每个 `blockedBy` 目标都是 `completed` 时任务就绪；就绪性和写入范围告警只为视图推导，从不存储。
+每次变更都是对 `revision` 的一次 compare-and-set，每个 action 只有一条被接受的迁移。`claim` 把就绪的 `pending` 任务转为由调用方持有的 `in_progress`，并拒绝其他成员持有的任务；`release` 把调用方持有的 `in_progress` 任务转回不带负责人的 `pending`；`complete` 把调用方持有的 `in_progress` 任务转为 `completed`，从而满足其依赖方；`reopen` 把 `completed` 任务转回不带负责人的 `pending`；`reassign` 只允许 Lead 替换或清除 `pending` 或 `in_progress` 任务的负责人；`delete` 在仍有未删除任务在 `blockedBy` 中指明该任务时拒绝。`fail` 把 `in_progress` 任务连同必填原因转为 `failed`；`block` 把 `pending` 或 `in_progress` 任务挂起为 `blocked`；`unblock` 把 `blocked` 任务交回原负责人并回到 `in_progress`；`retry` 只允许 Lead 把 `failed` 任务转回不带负责人和失败原因的 `pending`。负责人或 Lead 可以 fail、block 与 unblock；`retry` 仅限 Lead。每条离开 `blocked` 或 `failed` 的迁移都会清除只有这些状态才携带的标注。当每个 `blockedBy` 目标都是 `completed` 时任务就绪——其他状态都不满足依赖；就绪性和写入范围告警只为视图推导，从不存储。
+
+<a id="approval-waits"></a>
+
+## 审批等待
+
+启用 `autoBlockOnApproval` 后，等待方 Agent 正在进行的任务在 `approval/request` 或 `user-questions/request` 挂起期间被记录为 `blocked`，`blockedKind` 为 `waiting-approval`。该监听器是全局的，并以 `prepend` 注册，因此被阻塞的修订先于任何其他监听器看到请求而存在；它总是调用 `next()`：任务状态从不决定是否询问人。请求落定后——无论得到决定、被取消、返回 `'unavailable'`，还是抛出——任务回到同一负责人的 `in_progress`，因为任务仍由该负责人持有。在等待提交前已发生变化的任务保持不动，因此并发的完成、改派或删除不会被覆盖；过期的修订会针对重新读取的修订重试一次。任何失败都只记录为警告，从不改变应答。只有当等待方 Agent 就是负责人、且任务为 `in_progress` 时才标记；该开关默认为 false，此时不写入任何事件。[Agent Note](../../.agents/notes/implemented/architecture/2026-12-18-team-task-wait-block.zh.md)负责这一定位与容纳决策。
 
 <a id="roles"></a>
 
@@ -93,7 +107,7 @@ interface TeamTaskSnapshot {
 
 ## 格式代次
 
-`team/task` 记录携带 `version: 2`，`agentTeam` 投影携带状态版本 7。早于当前状态版本的已存储投影行会从 Session 日志重新折叠，而不是就地读取；已提交的事件代次永不被重写或删除。后续代次为绑定角色的任务保留 `team/task` 版本 3，并为 `agentTeam` 状态版本 8 保留同样的位置：版本 2 记录对解码它们的读取方保持可读，只有新的变更才写入版本 3 记录，状态版本 7 写下的检查点从日志重建而不是就地迁移。这些代次之间没有降级路径。[提案](../../.agents/notes/proposed/architecture/2026-12-18-team-task-v3-checkpoint-format.zh.md)负责兼容规则和重建行为。
+`team/task` 记录携带 `version: 3`，`agentTeam` 投影携带状态版本 8。版本 3 携带 blocked 与 failed 标注；版本 2 记录两者皆无，仍可读取，而每次新的变更都写入版本 3。早于当前状态版本的已存储投影行会从 Session 日志重新折叠，而不是就地读取，因此状态版本 7 的检查点被重建而不是迁移；已提交的事件代次永不被重写或删除。这些代次之间没有降级路径。[Agent Note](../../.agents/notes/implemented/architecture/2026-12-18-team-task-status-v3.zh.md)负责兼容规则和重建行为。
 
 <a id="web-projection"></a>
 
@@ -116,6 +130,14 @@ interface TeamTaskView {
   readonly ownerId?: SessionId
   /** Immutable agent path captured at assignment; absent on unnamed historical owners. */
   readonly ownerName?: string
+  /** Composed Agent preset of the owner at assignment; advisory, never an authorization input. */
+  readonly ownerRole?: string
+  /** Present exactly while {@link status} is `blocked`. */
+  readonly blockedKind?: TeamTaskBlockKind
+  /** Why the task is blocked; present exactly while {@link status} is `blocked`. */
+  readonly blockedReason?: string
+  /** Why the task failed; present exactly while {@link status} is `failed`. */
+  readonly failure?: string
   readonly ready: boolean
   readonly writeScopeWarnings: string[]
 }

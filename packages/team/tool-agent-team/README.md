@@ -58,6 +58,8 @@ Task `owner` arguments accept the names that `list_agents` shows: `lead`, a full
 
 `write_scopes` accepts advisory file or directory prefixes relative to the workspace root, with no absolute paths or `..` segments. Omit it or pass `[]` when creating a task with no workspace writes. For `edit`, omission keeps existing scopes and `[]` clears them.
 
+`team_task_update` takes `claim`, `release`, `edit`, `set_dependencies`, `complete`, `reopen`, `reassign`, `delete`, `block`, `unblock`, `fail`, and `retry`. `block` requires `reason` and accepts `blocked_kind`: `external` for a dependency outside the team, or `waiting-input` for a person's answer; a model cannot name `waiting-approval`, which only the approval wait records. `fail` requires `reason`. `unblock` returns the task to progress for the same owner, and `retry` — Lead-only — returns a failed task to pending without an owner. `team_task_list` filters by `status`, including `blocked` and `failed`, and only a completed task satisfies a dependency.
+
 ### What success and failure look like
 
 Task tools return compact JSON task views or pages. Stale revisions, unauthorized actions, and unready tasks return errors.
@@ -128,6 +130,8 @@ Agent Teams is available in this session.
 The Team Lead and all teammates share the same working directory and filesystem. Edits are immediately visible to every member. Split write work into disjoint scopes, record expected write scopes on shared tasks, and use task dependencies when work must be ordered. Write-scope overlap is advisory, not a lock.
 
 Use the names returned by subagent, subagent_fork, or list_agents as owner when assigning or filtering shared tasks. The root can reassign tasks to itself or any continuable descendant; other agents claim ready tasks themselves. Shared-task workflow is list, get, claim with the current revision, perform the work, then complete. Task readiness never starts an owner. The root agent must wait for required teammates before giving the final answer.
+
+Block a task with a reason when it cannot proceed, and unblock it when the obstacle clears. Fail a task whose attempt went wrong; only the Lead retries a failed task, which returns it to pending. Only completed tasks satisfy dependencies.
 
 Task changes do not end wait_agent calls, add inbox messages, or start idle agents. Use send_message when another agent needs to act on a task.
 ```

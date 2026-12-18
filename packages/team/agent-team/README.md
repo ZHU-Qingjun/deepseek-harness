@@ -55,6 +55,7 @@ For example, ask the model to start a subagent to review the diff and track its 
 |---|---|---|
 | `maxTasks` | `256` | Maximum non-deleted tasks on the board |
 | `defaultEnabled` | `false` | Save Team mode on for new roots without an existing selection |
+| `autoBlockOnApproval` | `false` | Mark an owner's in-progress task blocked while it waits for an approval or a user answer |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-agent-team) is the exhaustive source for every accepted field and its JSDoc. A row that sets `maxMembers`, `maxMessageBytes`, or `disposalTimeoutMs` does not activate, and dsh names the key in its startup warning; the [upgrade guide](../../../docs/upgrade-guide/v0.2.1-rc.2/agent-team-subagents/guide.md) lists the replacements.
 
@@ -72,9 +73,13 @@ Members use standard `list_agents` to discover the tree and `send_message` to co
 
 Any member can add a task with a title, details, optional dependencies on other tasks, and optional hints about which files it will touch. A task is claimable only while pending and when every dependency is complete. A rejected claim identifies a non-pending status or unfinished dependencies with `TEAM_TASK_BLOCKED`; ownership checks still run first.
 
-A member claims a task to start work, completes it, releases it, or reopens it. The root can reassign a task to itself or any reachable continuable descendant. Other members claim tasks themselves. Every change is compare-and-set, so stale updates cannot overwrite newer work.
+A member claims a task to start work, completes it, releases it, or reopens it. Blocking parks a pending or in-progress task with a reason and one kind: `external` for a dependency outside the team, or `waiting-input` for a person's answer. Unblocking returns it to progress for the same owner. Failing records why an attempt stopped, and only the Lead retries a failed task, which returns it to pending without an owner. The root can reassign a task to itself or any reachable continuable descendant. Other members claim tasks themselves. Every change is compare-and-set, so stale updates cannot overwrite newer work.
+
+Only a completed task satisfies a dependency. A blocked or failed blocker keeps its dependents unready. Every transition that leaves `blocked` or `failed` drops the annotation that state carried.
 
 Pending and in-progress tasks report advisory warnings when their write scopes overlap another in-progress task. Completed and deleted tasks report no overlap warnings. Warnings never block operations. Deleted tasks stay in history but disappear from the active list.
+
+When `autoBlockOnApproval` is enabled, a pending `approval/request` or `user-questions/request` from a task's owner marks that task blocked with `waiting-approval` and the reason it waits, then returns it to progress when the request settles. The waiting owner is the only task it touches, the request is never held back or answered by this package, and a task that changed before the wait committed is left as it is. Nothing is written while the option is off.
 
 ### Waiting and interruption
 
@@ -116,6 +121,7 @@ Task commits stay separate from Agent input waiting; [`wait_agent`](../../subage
 | [`src/journal.ts`](src/journal.ts) | Serialized Lead-log transactions and commit notification |
 | [`src/projection.ts`](src/projection.ts) | Replay of saved mode and task records, publishing the `agentTeam` client view |
 | [`src/task-view.ts`](src/task-view.ts) | Pure task readiness and write-overlap derivation shared by the task board and client view |
+| [`src/wait-block.ts`](src/wait-block.ts) | Approval and question waits recorded as blocked task revisions |
 
 ### Team identity and membership
 
@@ -139,7 +145,7 @@ Team requires `sessionPersistence` before activation. `Service.init` awaits regi
 
 Task mutations honor cancellation before appending `team/task` to the exact live root Session, then await the flush. Cancellation cannot retract an appended record. A failed flush or one with no participating listener raises `TEAM_TASK_PERSISTENCE_UNCONFIRMED` with the task id and revision: the task is already visible, but durability is unknown. Read that task before retrying. Task records remain log-only. No committed task or historical payload generation is rewritten.
 
-The projection ignores historical roster and mailbox records without validating or retaining their payloads. It stores only the task board, saved mode, and recovery metadata. Version-7 checkpoints without `ownerName` remain usable; suffix replay records names from later task events without backfilling historical tasks. Incompatible projection checkpoints rebuild from the unchanged Session log; see the [upgrade guide](../../../docs/upgrade-guide/v0.2.1-rc.3/team-projection/guide.md).
+The projection ignores historical roster and mailbox records without validating or retaining their payloads. It stores only the task board, saved mode, and recovery metadata. Version-8 checkpoints carry blocked and failed tasks; a checkpoint of an earlier state version rebuilds from the unchanged Session log, and version-2 task records still fold without annotations. Suffix replay records names from later task events without backfilling historical tasks. Incompatible projection checkpoints rebuild from the unchanged Session log; see the [upgrade guide](../../../docs/upgrade-guide/v0.2.1-rc.3/team-projection/guide.md).
 
 ### Disposal
 
@@ -174,7 +180,7 @@ Read these pages when the package-level contract is not enough. They move from t
 
 #### What the model sees
 
-The model reads task views through task-tool results. Host views and the durable task record identify owners by `ownerId`, a Session id, and retain the immutable full name in optional `ownerName`. Claim and reassignment save both fields together; release, reopening, and unassignment clear both. Historical tasks without `ownerName` display `ownerId`; [task tools](../tool-agent-team/README.md) show the owner's name to the model. Stale updates report the current revision. Task updates do not end `wait_agent`; send an explicit message when a member needs to act on an update.
+The model reads task views through task-tool results. Host views and the durable task record identify owners by `ownerId`, a Session id, and retain the immutable full name in optional `ownerName`. Claim and reassignment save both fields together; release, reopening, and unassignment clear both. A blocked task carries `blockedKind` and `blockedReason`; a failed task carries `failure`; `ownerRole` names the owner's composed Agent preset when one was observable at assignment and never authorizes a mutation. Historical tasks without `ownerName` display `ownerId`; [task tools](../tool-agent-team/README.md) show the owner's name to the model. Stale updates report the current revision. Task updates do not end `wait_agent`; send an explicit message when a member needs to act on an update.
 
 #### Token effect
 

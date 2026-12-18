@@ -53,6 +53,10 @@ export function projectTaskView(state: TeamState, task: TeamTaskSnapshot): TeamT
     writeScopes: [...task.writeScopes],
     ...task.ownerId === undefined ? {} : { ownerId: task.ownerId },
     ...task.ownerName === undefined ? {} : { ownerName: task.ownerName },
+    ...task.ownerRole === undefined ? {} : { ownerRole: task.ownerRole },
+    ...task.blockedKind === undefined ? {} : { blockedKind: task.blockedKind },
+    ...task.blockedReason === undefined ? {} : { blockedReason: task.blockedReason },
+    ...task.failure === undefined ? {} : { failure: task.failure },
     ready: task.status === 'pending' && taskReady(state, task),
     writeScopeWarnings: [...warnings],
   }

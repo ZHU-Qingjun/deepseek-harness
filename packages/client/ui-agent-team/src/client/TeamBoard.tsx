@@ -18,10 +18,11 @@ const TEAM_FAILURE_ACTIVITY_ID = '__team_failure__'
 
 const statusKeys = {
   pending: 'status.pending', in_progress: 'status.in_progress', completed: 'status.completed',
+  blocked: 'status.blocked', failed: 'status.failed',
 } satisfies Record<VisibleTask['status'], TeamKey>
 
 const activityStatuses = {
-  pending: 'waiting', in_progress: 'running', completed: 'done',
+  pending: 'waiting', in_progress: 'running', completed: 'done', blocked: 'waiting', failed: 'attention',
 } satisfies Record<VisibleTask['status'], SessionPanelActivityItemStatus>
 
 function visibleTasks(team: TeamProjection): VisibleTask[] {

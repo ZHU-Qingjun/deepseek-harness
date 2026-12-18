@@ -53,4 +53,4 @@ The roster rule is now the preset registry's: `internal` is the only field that 
 
 The deployment gains a storage domain and a model-visible prompt section. A Session that mounts `team-roles` reads one fixed section, and its reusable request prefix no longer matches a composition without the package; the [upgrade guide](../../../../docs/upgrade-guide/v0.3.0-rc.4/agent-team-roles-task-status/guide.md) records that, together with the row the base bundle mounts.
 
-Deliberate gaps: a role cannot be deleted (no record removal operation ships, and a private removal path waits for the operation that will own it), `capabilities.model` is stored but generates no row, and nothing assigns a role to a task yet — those belong to the dispatch work, which [the task v3 proposal](../../proposed/architecture/2026-12-18-team-task-v3-checkpoint-format.md) assumes.
+Deliberate gaps: a role cannot be deleted (no record removal operation ships, and a private removal path waits for the operation that will own it), `capabilities.model` is stored but generates no row, and nothing assigns a role to a task yet — those belong to the dispatch work.

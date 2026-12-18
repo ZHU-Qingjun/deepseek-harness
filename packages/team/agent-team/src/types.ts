@@ -58,7 +58,16 @@ export interface TeamMemberSnapshot {
 }
 
 /** Durable task lifecycle. */
-export type TeamTaskStatus = 'pending' | 'in_progress' | 'completed' | 'deleted'
+export type TeamTaskStatus = 'pending' | 'in_progress' | 'blocked' | 'failed' | 'completed' | 'deleted'
+
+/**
+ * Why a task is blocked: an external dependency, a pending approval, or a
+ * pending user answer. A blocked task records exactly one kind.
+ */
+export type TeamTaskBlockKind = 'external' | 'waiting-approval' | 'waiting-input'
+
+/** Block kinds one task mutation may request; `waiting-approval` belongs to the approval wait alone. */
+export type TeamTaskRequestBlockKind = Exclude<TeamTaskBlockKind, 'waiting-approval'>
 
 /** Whole durable task snapshot; every mutation increments {@link revision}. */
 export interface TeamTaskSnapshot {
@@ -70,6 +79,14 @@ export interface TeamTaskSnapshot {
   readonly ownerId?: SessionId
   /** Immutable agent path captured at assignment; absent on unnamed historical owners. */
   readonly ownerName?: string
+  /** Composed Agent preset of the owner at assignment; advisory, never an authorization input. */
+  readonly ownerRole?: string
+  /** Present exactly while {@link status} is `blocked`. */
+  readonly blockedKind?: TeamTaskBlockKind
+  /** Why the task is blocked; present exactly while {@link status} is `blocked`. */
+  readonly blockedReason?: string
+  /** Why the task failed; present exactly while {@link status} is `failed`. */
+  readonly failure?: string
   readonly blockedBy: TeamTaskId[]
   readonly writeScopes: string[]
 }
@@ -86,6 +103,14 @@ export interface TeamTaskView {
   readonly ownerId?: SessionId
   /** Immutable agent path captured at assignment; absent on unnamed historical owners. */
   readonly ownerName?: string
+  /** Composed Agent preset of the owner at assignment; advisory, never an authorization input. */
+  readonly ownerRole?: string
+  /** Present exactly while {@link status} is `blocked`. */
+  readonly blockedKind?: TeamTaskBlockKind
+  /** Why the task is blocked; present exactly while {@link status} is `blocked`. */
+  readonly blockedReason?: string
+  /** Why the task failed; present exactly while {@link status} is `failed`. */
+  readonly failure?: string
   readonly ready: boolean
   readonly writeScopeWarnings: string[]
 }
@@ -138,6 +163,12 @@ export interface Config {
   readonly defaultEnabled?: boolean
   /** Maximum non-deleted tasks retained by one Team. */
   readonly maxTasks?: number
+  /**
+   * Mark the owner's in-progress task blocked while that Agent waits for an
+   * approval or a user answer, and restore it when the wait settles; defaults
+   * to false, which writes nothing.
+   */
+  readonly autoBlockOnApproval?: boolean
 }
 
 /** Input for creating one shared task. */
@@ -158,6 +189,10 @@ export type TeamTaskAction =
   | 'reopen'
   | 'reassign'
   | 'delete'
+  | 'fail'
+  | 'retry'
+  | 'block'
+  | 'unblock'
 
 /** Compare-and-set mutation of one shared task. */
 export interface UpdateTeamTaskRequest {
@@ -169,6 +204,23 @@ export interface UpdateTeamTaskRequest {
   readonly blockedBy?: readonly TeamTaskId[]
   readonly writeScopes?: readonly string[]
   readonly owner?: SessionId
+  /** Why the task is blocked or failed; required by `block` and `fail`. */
+  readonly reason?: string
+  /** Blocked kind for `block`; defaults to `external` and never accepts the approval wait. */
+  readonly blockedKind?: TeamTaskRequestBlockKind
+}
+
+/** System wait transitions that suspend one owned task while its owner waits. */
+export type UpdateWaitTaskRequest = {
+  readonly taskId: TeamTaskId
+  readonly expectedRevision: number
+  readonly action: 'wait-block'
+  /** Why the wait blocks the task. */
+  readonly reason: string
+} | {
+  readonly taskId: TeamTaskId
+  readonly expectedRevision: number
+  readonly action: 'wait-clear'
 }
 
 declare module '@deepseek-ai/dsh-session/types' {
@@ -177,8 +229,13 @@ declare module '@deepseek-ai/dsh-session/types' {
     'team/mode': { enabled: boolean }
     /** Historical teammate lifecycle value; new teammates are continuable entries in the Lead's subagent catalog. */
     'team/member': { version: 2; teamId: TeamId; member: TeamMemberSnapshot }
-    /** Whole shared-task value, stored only in the Team Lead Session. */
-    'team/task': { version: 2; teamId: TeamId; task: TeamTaskSnapshot }
+    /**
+     * Whole shared-task value, stored only in the Team Lead Session. Version 3
+     * adds blocked and failed states and is what current writers emit;
+     * released version-2 records stay readable, and the projection normalizes
+     * their absent annotation fields.
+     */
+    'team/task': { version: 2 | 3; teamId: TeamId; task: TeamTaskSnapshot }
     /** Historical mailbox enqueue; new sends use the target Agent inbox. */
     'team/message/queued': { version: 2; teamId: TeamId; message: TeamMessageSnapshot }
     /** Historical acknowledgement that the target Session recorded a queued message. */

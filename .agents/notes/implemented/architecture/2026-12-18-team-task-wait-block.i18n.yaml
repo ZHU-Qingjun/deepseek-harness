@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-18-team-task-wait-block.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-18-team-task-wait-block.md
+/agent-note-agent-team-owns-the-approval-wait-that-blocks-the-waiting-owner-s-task:
+  en: e1932626a8bb8a72
+  zh: 76655ae1f2f08c16
+/agent-note-agent-team-owns-the-approval-wait-that-blocks-the-waiting-owner-s-task/problem:
+  en: 482d3efa01a2a350
+  zh: 6953ca809be6727a
+/agent-note-agent-team-owns-the-approval-wait-that-blocks-the-waiting-owner-s-task/decision:
+  en: 9a3126060b154d3b
+  zh: 1ed4dc51b89b7c42
+/agent-note-agent-team-owns-the-approval-wait-that-blocks-the-waiting-owner-s-task/alternatives-considered:
+  en: 05d99b1045250533
+  zh: 9adcf85ff3a80ce8
+/agent-note-agent-team-owns-the-approval-wait-that-blocks-the-waiting-owner-s-task/testing:
+  en: 9c613b9d632d8247
+  zh: fd6163bf9dcf9c2b
+/agent-note-agent-team-owns-the-approval-wait-that-blocks-the-waiting-owner-s-task/consequences:
+  en: 692fe867b04be591
+  zh: 5bdaaa3750daa60d

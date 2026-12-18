@@ -2768,6 +2768,8 @@ List shared tasks, including readiness, owner, revision, blockers, and write-sco
       "enum": [
         "pending",
         "in_progress",
+        "blocked",
+        "failed",
         "completed"
       ]
     },
@@ -2815,7 +2817,7 @@ Compare-and-set a shared task action using the latest revision from team_task_ge
     },
     "action": {
       "type": "string",
-      "description": "Task transition to apply.",
+      "description": "Task transition to apply. fail suspends an in-progress task, block parks a pending or in-progress task, unblock resumes a blocked task in progress, and only the Lead retries a failed task to pending.",
       "enum": [
         "claim",
         "release",
@@ -2824,7 +2826,23 @@ Compare-and-set a shared task action using the latest revision from team_task_ge
         "complete",
         "reopen",
         "reassign",
-        "delete"
+        "delete",
+        "fail",
+        "retry",
+        "block",
+        "unblock"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "description": "Why the task is blocked or failed; required by block and fail."
+    },
+    "blocked_kind": {
+      "type": "string",
+      "description": "Reason class for block. Defaults to external; use waiting-input when the task waits for a person to answer.",
+      "enum": [
+        "external",
+        "waiting-input"
       ]
     },
     "subject": {

@@ -290,7 +290,7 @@ export class TeamRoleRegistry extends TypertRemoteService {
 
   /* v8 ignore next 3 -- a Service method cannot run before [Service.init] assigns the table. */
   private requireTable(): KvTable<TeamRoleId, TeamRoleRecord> {
-    if (this.table === undefined) throw new Error('team role registry is not started yet')
+    if (this.table === undefined) throw /* plain-error: unreachable readiness invariant. */ new Error('team role registry is not started yet')
     return this.table
   }
 }

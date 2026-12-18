@@ -2774,6 +2774,8 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
       "enum": [
         "pending",
         "in_progress",
+        "blocked",
+        "failed",
         "completed"
       ]
     },
@@ -2821,7 +2823,7 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
     },
     "action": {
       "type": "string",
-      "description": "Task transition to apply.",
+      "description": "Task transition to apply. fail suspends an in-progress task, block parks a pending or in-progress task, unblock resumes a blocked task in progress, and only the Lead retries a failed task to pending.",
       "enum": [
         "claim",
         "release",
@@ -2830,7 +2832,23 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
         "complete",
         "reopen",
         "reassign",
-        "delete"
+        "delete",
+        "fail",
+        "retry",
+        "block",
+        "unblock"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "description": "Why the task is blocked or failed; required by block and fail."
+    },
+    "blocked_kind": {
+      "type": "string",
+      "description": "Reason class for block. Defaults to external; use waiting-input when the task waits for a person to answer.",
+      "enum": [
+        "external",
+        "waiting-input"
       ]
     },
     "subject": {
