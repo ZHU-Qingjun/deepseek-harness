@@ -48,6 +48,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-subagent-control` | `interrupt_agent`, `list_agents`, `send_message`, `wait_agent` | `ctx.tools`, `ctx.subagents`, `ctx.agents` | `tool/call`, `tool/result`, `child session events through ctx.subagents` | - | The shared control tools discover and contact agents in the subagent tree, interrupt owned descendants, and wait for input in the caller’s inbox. Provider-bound `tool-subagent` instances supply delegation tools. |
 | `@deepseek-ai/dsh-tool-jobs` | `job_kill`, `job_list`, `job_output` | `ctx.tools`, `ctx.jobs`, `ctx.systemPrompt` | `tool/call`, `tool/result`, `user/message via agent.inject() for background completion notices` | - | The kind-agnostic background-job controller: background bash commands and PTY sends are read, listed, and killed through the same three tools. Loading the plugin attaches the controller that arms producers' `ctx.jobs.start()`. |
 | `@deepseek-ai/dsh-tool-agent-team` | `team_task_create`, `team_task_get`, `team_task_list`, `team_task_update` | `ctx.tools`, `ctx.systemPrompt`, `ctx.agentTeams`, `ctx.subagents`, `an exact live Team member Agent` | `tool/call`, `team/task`, `tool/result` | - | Four task-board tools share the subagent tree’s root Session. Enabling Team mode on the root Session adds task-board guidance alongside standard subagent delegation and control tools. Standard subagent controls provide required identity independently of Team mode; their result report instruction appears only while Team mode is off. |
+| `@deepseek-ai/dsh-tool-team-roles` | `delegate_to_role`, `list_team_roles` | `ctx.tools`, `ctx.agentTeams`, `ctx.teamRoles`, `ctx.subagents`, `an exact live Team Lead Agent` | `tool/call`, `team/task`, `subagent/start`, `tool/result` | - | The catalog reaches every member of an enabled Team tree; delegation is visible only to its root. `delegate_to_role` starts one fresh teammate under the role's internal preset and creates or reassigns its shared task. |
 | `@deepseek-ai/dsh-tool-todo` | `todo_write` | `ctx.tools`, `owning Agent session` | `tool/call`, `todo/write`, `tool/result` | - | todo_write is session-owned state; UIs render the latest todo/write event as a checklist. `allowParallelInProgress` is required with no default, so the catalog states its choice: `true`, whose description invites several `in_progress` items. A deployment choosing `false` receives the same tool with a description asking for exactly one active task. |
 | `@deepseek-ai/dsh-experimental-tool-worktree` | `enter_worktree`, `exit_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `workspace-root/change`, `tool/result` | - | Enabled through the Change requests & worktrees bundle on Web and Desktop; other profiles can select the standalone bundle. `enter_worktree` moves the Session into the worktree a name selects in the pool of the checkout it works in, creating a new branch and checkout from a pinned local commit under existing write permissions when none has that name. `exit_worktree` returns the Session to the checkout it came from; the branch and checkout remain. |
 | `@deepseek-ai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
@@ -2883,6 +2884,73 @@ Compare-and-set a shared task action using the latest revision from team_task_ge
 Source: [`packages/team/tool-agent-team/src/index.ts`](../packages/team/tool-agent-team/src/index.ts)
 
 Four task-board tools share the subagent tree’s root Session. Enabling Team mode on the root Session adds task-board guidance alongside standard subagent delegation and control tools. Standard subagent controls provide required identity independently of Team mode; their result report instruction appears only while Team mode is off.
+
+<a id="deepseek-aidsh-tool-team-roles"></a>
+
+## `@deepseek-ai/dsh-tool-team-roles`
+
+### `delegate_to_role`
+
+Delegate one task to a named team role. Only the root Lead may call this. The role agent starts as a fresh single-level teammate under that role's preset: it cannot start agents of its own and cannot call ask_user_question. When it needs a user decision it reports the question to you, and you ask the user and then reply. Without task_id the call records a pending shared task and binds it to the new agent; with task_id it reassigns that task. A task whose blockers are not completed is recorded and starts no agent, so call again with its task_id after they complete. A failed start leaves the task pending and reports why.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "role": {
+      "type": "string",
+      "description": "Role id from list_team_roles."
+    },
+    "brief": {
+      "type": "string",
+      "description": "The complete, self-contained task for the role agent, including acceptance criteria and the files it may change."
+    },
+    "task_id": {
+      "type": "string",
+      "description": "Existing shared task to reassign instead of creating one."
+    },
+    "blocked_by": {
+      "type": "array",
+      "description": "Task ids that must complete before a new task can start.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "write_scopes": {
+      "type": "array",
+      "description": "Advisory file or directory prefixes the new task writes, relative to the workspace root; no absolute paths or \"..\" segments.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "model": {
+      "type": "string",
+      "description": "Model id for this delegation. Allowed only when the role declares a model capability; it overrides the role's model for this agent."
+    }
+  },
+  "required": [
+    "role",
+    "brief"
+  ]
+}
+```
+
+Source: [`packages/team/tool-team-roles/src/index.ts`](../packages/team/tool-team-roles/src/index.ts)
+
+### `list_team_roles`
+
+List the team roles this deployment can run. Each row carries the role id, name, description, capability switches, whether it is built in, and its catalog order. Use the id with delegate_to_role.
+
+```json
+{
+  "type": "object",
+  "properties": {}
+}
+```
+
+Source: [`packages/team/tool-team-roles/src/index.ts`](../packages/team/tool-team-roles/src/index.ts)
+
+The catalog reaches every member of an enabled Team tree; delegation is visible only to its root. `delegate_to_role` starts one fresh teammate under the role's internal preset and creates or reassigns its shared task.
 
 <a id="deepseek-aidsh-tool-todo"></a>
 

@@ -103,6 +103,16 @@ interface TeamTaskSnapshot {
 
 编辑在角色的串行槽内替换 preset 修订：上一修订卸载，编译出的下一修订挂载。已经加入某个修订的 agent 保留该修订，因此正在运行的队友不受后续编辑影响，而编辑之后启动的下一个队友使用新的说明。`ctx.teamRoles.ready(presetId)` 等待进行中的重挂载并报告该 preset 是否可用，派发方因此可以在编辑落定之后挂载，而不与之竞争。无法挂载的 preset 保留已提交的记录，在该角色的视图上以 `broken` 报告失败，并在 `retryPreset` 时再次挂载。
 
+<a id="role-delegation"></a>
+
+## 角色派发
+
+[`tool-team-roles` 包](../../packages/team/tool-team-roles/README.zh.md)把角色记录变成队友。团队模式开启时，`list_team_roles` 对根子代理树的所有成员可见，`delegate_to_role` 只对根 Lead 可见。模式关闭后两个工具都会被移除；与模式切换竞争的调用以 `TEAM_DISABLED` 失败，而不会触碰任务板。目录按角色返回一行紧凑记录（`id`、`name`、`description`、`capabilities`、`builtin`、`order`），只读取记录，不向 Session 日志追加内容。
+
+`delegate_to_role` 在写入任何内容之前校验角色、可用 preset、配置的子代理提供方和模型能力。传入 `model` 要求角色声明 `capabilities.model`；调用省略时以角色自身的模型为默认值，解析后的模型以 `agentOptions.model` 进入子代理。未提供 `task_id` 时，调用记录一个 pending 任务——subject 取 brief 第一行，description 取完整 brief，并带上提交的 `blocked_by` 与 `write_scopes`——然后用 `agentPreset: role-<id>` 启动角色代理，并把任务改派给子代理。提供 `task_id` 时，先读取任务，要求其为 `pending` 或 `in_progress`，启动子代理后按读取到的 revision 改派。依赖未全部 `completed` 的任务会被记录（新建）或拒绝（既有），且不启动代理。激活失败时任务保持不变；改派失败时会在错误返回前停止那一个子代理，因此不会留下已启动却没有任务的代理。失败保留可路由的 code：`TEAM_ROLE_NOT_FOUND`、`TEAM_ROLE_PRESET_UNAVAILABLE`、`TEAM_ROLE_MODEL_DENIED`、`TEAM_LEAD_REQUIRED`，以及子代理自身的 code，例如 `ACTIVATION_LIMIT_REACHED`。
+
+`team-lead` Agent preset 挂载本包的 `./lead-policy` 条目，它在 Team policy 与角色目录之间、以 `TEAM_LEAD_POLICY` 顺序注册一个固定的 `team:lead-policy` 段落。文本固定了派发顺序（需求、设计、开发、测试）、并行边界（写入范围不相交；有顺序的工作用依赖）、最终答复前不得留下未完成的必需任务、`failed`（重试、改派或说明）与 `blocked` 任务的处理，以及 waiting-input 闭环：owner 以 `waiting-input` 阻塞并给 Lead 发消息，Lead 询问用户，然后解除阻塞并把答案回传。只有 Lead 可以 `retry`，它把任务恢复为 pending 并清除 owner。
+
 <a id="format-generations"></a>
 
 ## 格式代次

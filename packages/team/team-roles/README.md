@@ -29,7 +29,7 @@ Mount the row in a composition that already provides a storage backend, the pres
 
 ### When to choose it
 
-Choose it when agents should be specialists whose instructions and capabilities a deployment owns, rather than one preset everyone shares. The package owns the role records and their derived presets only: which role a teammate receives, and the tools that dispatch to a role, belong to later team-tool work. Without this package a Session selects any preset in the roster directly, and no role record exists.
+Choose it when agents should be specialists whose instructions and capabilities a deployment owns, rather than one preset everyone shares. The package owns the role records and their derived presets; the tools that list and dispatch to a role live in [`tool-team-roles`](../tool-team-roles/README.md), and whom a task names remains the Lead's decision. Without this package a Session selects any preset in the roster directly, and no role record exists.
 
 ### Minimal configuration
 
@@ -98,11 +98,11 @@ The section is part of the reusable request prefix and stays stable across turns
 
 These limits describe what a deployment cannot do with roles yet and where the current behavior stops.
 
-- **No role tools** — the model cannot list, create, or edit roles; only a Host caller reaches the service, and the shipped composition exposes no such command.
-- **No role assignment** — a task does not name the role it needs, and nothing dispatched by role exists yet; the `role-<id>` presets are mounted but only a caller that knows the id can use them.
+- **No role editing tools** — the model can list and dispatch to roles, but cannot create, edit, or reset one; only a Host caller reaches the service, and the shipped composition exposes no such command.
+- **No task names a role** — a task record does not require a role, and no automatic dispatch exists; the Lead chooses the role at delegation time with `delegate_to_role`.
 - **No deletion** — a record can be updated and reset but not removed; a private removal path exists for the operation that will own it.
 - **Edits do not migrate running agents** — an agent keeps the revision it joined for its lifetime, so an operator must wait for a teammate to finish before an edit reaches it.
-- **A model choice is stored but unused** — `capabilities.model` generates no plugin row; the row that would apply it arrives with the dispatch work.
+- **A model choice applies only at dispatch** — `capabilities.model` generates no plugin row; [`delegate_to_role`](../tool-team-roles/README.md) passes it to the child as its initial model and accepts an override only while the capability is declared.
 - **Mount failures are reported, not repaired** — a preset that cannot mount leaves the record committed and reports `broken` until `retryPreset` is called.
 
 <a id="dev-note"></a>

@@ -10,6 +10,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import z from '@deepseek-ai/schemastery'
 import { registerTimedAskUser, skippedAnswerGuidance } from './timed.ts'
+import { assertRootCaller } from './root-only.ts'
 import '@deepseek-ai/dsh-user-questions'
 
 /** Cordis row selecting the tool schema and its default foreground wait. */
@@ -18,11 +19,18 @@ export interface Config {
   mode?: 'legacy' | 'timed'
   /** Foreground wait before automatic continuation. Defaults to 120 seconds. */
   timeout?: number
+  /**
+   * Refuse calls from a delegated agent and point it at the waiting-input
+   * loop; defaults to true. Set false to leave admission to
+   * `ctx.userQuestions`, which still rejects a subagent caller.
+   */
+  rootOnly?: boolean
 }
 
 export const Config: z<Config> = z.object({
   mode: z.union(['legacy', 'timed']).default('legacy'),
   timeout: z.union([-1, z.number().step(1).min(1).max(2_147_483)]).default(120),
+  rootOnly: z.boolean().default(true),
 })
 
 export const name = 'tool-ask-user'
@@ -32,8 +40,9 @@ const description = 'Ask the user a concise question when you need confirmation,
   + skippedAnswerGuidance
 
 export function apply(ctx: Context, config: Config = {}): void {
+  const rootOnly = config.rootOnly ?? true
   if (config.mode === 'timed') {
-    registerTimedAskUser(ctx, config.timeout)
+    registerTimedAskUser(ctx, config.timeout, rootOnly)
     return
   }
   ctx.tools.register(defineTool({
@@ -98,6 +107,7 @@ export function apply(ctx: Context, config: Config = {}): void {
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
     },
     async execute(args, exec) {
+      if (rootOnly) assertRootCaller(exec)
       const result = await ctx.userQuestions.ask({
         questions: args.questions.map(question => ({
           id: question.id,

@@ -21,8 +21,11 @@
   en: 317329f305a569ec
   zh: b3bde10c7191203e
 /agent-teams/roles:
-  en: d4d89a5f6246e60a
-  zh: d3b2d981856faaf7
+  en: a900b9e1bc11d729
+  zh: 9cf19ff0b6caeacc
+/agent-teams/role-delegation:
+  en: 10a1039cd4e050dc
+  zh: a58c9e9cf48f9c9e
 /agent-teams/format-generations:
   en: aac24ebd0507c452
   zh: 5f71980e658c5f91

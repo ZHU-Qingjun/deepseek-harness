@@ -4,6 +4,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool, ToolArgsError, ToolContextUnavailableError, type ToolExecution } from '@deepseek-ai/dsh-tools'
+import { assertRootCaller } from './root-only.ts'
 import { TIMED_WAIT_PARAMETER } from '@deepseek-ai/dsh-user-questions'
 import type {
   AskUserQuestionAnswer, AskUserQuestionRequestEvent,
@@ -103,8 +104,9 @@ function answerResult(result: AskUserQuestionAnswer): ToolAnswerResult {
  * Register the opt-in timed tool definition.
  * @param ctx - Agent-scoped context receiving the tool.
  * @param timeout - Default foreground wait in seconds.
+ * @param rootOnly - Refuse a caller with subagent origin; defaults to true.
  */
-export function registerTimedAskUser(ctx: Context, timeout = 120): void {
+export function registerTimedAskUser(ctx: Context, timeout = 120, rootOnly = true): void {
   const defaultTimeout = validateTimeout(timeout)
   /* jscpd:ignore-start -- The timed schema intentionally shares question fields with the legacy tool. */
   ctx.tools.register(defineTool({
@@ -194,6 +196,7 @@ export function registerTimedAskUser(ctx: Context, timeout = 120): void {
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
     },
     async execute(args, exec) {
+      if (rootOnly) assertRootCaller(exec)
       const timeout = validateTimeout(args.timeout ?? defaultTimeout)
       validateQuestionIds(args.questions)
       const request = questionRequest(args.questions, exec)

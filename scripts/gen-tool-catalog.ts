@@ -84,6 +84,8 @@ import BrowserUseRegistry from '@deepseek-ai/dsh-browser-use'
 import * as StagehandBrowserTools from '@deepseek-ai/dsh-experimental-browser-use-stagehand-native'
 import TeamService from '@deepseek-ai/dsh-agent-team'
 import * as ToolTeam from '@deepseek-ai/dsh-tool-agent-team'
+import * as ToolTeamRoles from '@deepseek-ai/dsh-tool-team-roles'
+import { TeamRoleRegistry } from '@deepseek-ai/dsh-team-roles'
 import * as ToolTodo from '@deepseek-ai/dsh-tool-todo'
 import type PluginManager from '@deepseek-ai/dsh-plugin-manager'
 import * as PluginManagerTools from '@deepseek-ai/dsh-plugin-manager/tools'
@@ -205,6 +207,51 @@ export interface ToolPackage {
    * DEFAULT, and this note records the shipped alternatives the model sees.
    */
   note?: string
+}
+
+/**
+ * Mount one Team-mode root Agent for schema harvest: an in-memory Session, the
+ * subagent runtime that resolves its tree, and the Team board with the mode
+ * enabled. Team-gated tool packages attach their tools to this Agent's scope.
+ * @param ctx - harvest context already carrying `tools` and `systemPrompt`.
+ * @returns the enabled root Agent.
+ */
+async function mountTeamAgentScope(ctx: Context): Promise<Agent> {
+  await ctx.plugin(AgentRegistry)
+  await ctx.plugin(SessionStore)
+  await ctx.plugin(SubagentRuntime)
+  // The provider has no persistence backend mounted yet: this data stays in memory and owns no handle.
+  const data = await ctx.sessionData.create(brandString<SessionId>('tool-catalog-team-lead'))
+  let session: Session
+  try {
+    session = ctx.sessions.prepare(data, { mode: 'create' })
+    await data.flush()
+    ctx.effect(function* () {
+      yield ctx.sessions.enter(session)
+      ctx.sessions.announce(session)
+    }, 'gen-tool-catalog.team-lead')
+  } catch (error: unknown) {
+    await data.close().catch((closeError: unknown) => {
+      // The failed publication is the actionable cause; a failing close of the same data does not replace it.
+      ctx.logger.warn(`gen-tool-catalog: closing tool-catalog-team-lead data failed: ${String(closeError)}`)
+    })
+    throw error
+  }
+  await ctx.plugin(CatalogSessionPersistence)
+  await ctx.plugin(TeamService)
+  let agent!: Agent
+  await ctx.plugin(Object.assign(async (inner: Context) => {
+    agent = {
+      id: session.id,
+      session,
+      options: {},
+      status: 'idle',
+    } as unknown as Agent
+    Object.assign(agent, { ctx: createScope(inner, agent).ctx })
+    await registerTestAgent(inner, agent)
+  }, { inject: ['tools', 'systemPrompt', 'agents', 'agentTeams'] }))
+  await ctx.agentTeams.setEnabled(agent, true)
+  return agent
 }
 
 /**
@@ -694,46 +741,38 @@ const TOOL_PACKAGES: ToolPackage[] = [
     requires: ['ctx.tools', 'ctx.systemPrompt', 'ctx.agentTeams', 'ctx.subagents', 'an exact live Team member Agent'],
     writes: ['tool/call', 'team/task', 'tool/result'],
     async mount(ctx) {
-      await ctx.plugin(AgentRegistry)
-      await ctx.plugin(SessionStore)
-      await ctx.plugin(SubagentRuntime)
-      // The provider has no persistence backend mounted yet: this data stays in memory and owns no handle.
-      const data = await ctx.sessionData.create(brandString<SessionId>('tool-catalog-team-lead'))
-      let session: Session
-      try {
-        session = ctx.sessions.prepare(data, { mode: 'create' })
-        await data.flush()
-        ctx.effect(function* () {
-          yield ctx.sessions.enter(session)
-          ctx.sessions.announce(session)
-        }, 'gen-tool-catalog.team-lead')
-      } catch (error: unknown) {
-        await data.close().catch((closeError: unknown) => {
-          // The failed publication is the actionable cause; a failing close of the same data does not replace it.
-          ctx.logger.warn(`gen-tool-catalog: closing tool-catalog-team-lead data failed: ${String(closeError)}`)
-        })
-        throw error
-      }
-      await ctx.plugin(CatalogSessionPersistence)
-      await ctx.plugin(TeamService)
-      let agent!: Agent
-      await ctx.plugin(Object.assign(async (inner: Context) => {
-        agent = {
-          id: session.id,
-          session,
-          options: {},
-          status: 'idle',
-        } as unknown as Agent
-        Object.assign(agent, { ctx: createScope(inner, agent).ctx })
-        await registerTestAgent(inner, agent)
-      }, { inject: ['tools', 'systemPrompt', 'agents', 'agentTeams'] }))
-      await ctx.agentTeams.setEnabled(agent, true)
+      const agent = await mountTeamAgentScope(ctx)
       await ctx.plugin(ToolTeam)
       catalogChildScopes.set(ctx, agent)
     },
     scope: ctx => catalogChildScopes.get(ctx) as Agent,
     note:
       'Four task-board tools share the subagent tree’s root Session. Enabling Team mode on the root Session adds task-board guidance alongside standard subagent delegation and control tools. Standard subagent controls provide required identity independently of Team mode; their result report instruction appears only while Team mode is off.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-tool-team-roles',
+    dir: 'tool-team-roles',
+    source: 'packages/team/tool-team-roles/src/index.ts',
+    requires: ['ctx.tools', 'ctx.agentTeams', 'ctx.teamRoles', 'ctx.subagents', 'an exact live Team Lead Agent'],
+    writes: ['tool/call', 'team/task', 'subagent/start', 'tool/result'],
+    async mount(ctx) {
+      // Schema harvest reads the role catalog through the tool only; no role record is created or edited.
+      const teamRoles = Object.create(TeamRoleRegistry.prototype) as TeamRoleRegistry
+      Object.assign(teamRoles, {
+        list: () => Promise.resolve([]),
+        ready: () => Promise.resolve(true),
+        update: () => Promise.reject(new Error('gen-tool-catalog: role edits are unavailable during schema harvest')),
+        reset: () => Promise.reject(new Error('gen-tool-catalog: role resets are unavailable during schema harvest')),
+        retryPreset: () => Promise.reject(new Error('gen-tool-catalog: role remounts are unavailable during schema harvest')),
+      })
+      ctx.provide('teamRoles', teamRoles)
+      const agent = await mountTeamAgentScope(ctx)
+      await ctx.plugin(ToolTeamRoles)
+      catalogChildScopes.set(ctx, agent)
+    },
+    scope: ctx => catalogChildScopes.get(ctx) as Agent,
+    note:
+      'The catalog reaches every member of an enabled Team tree; delegation is visible only to its root. `delegate_to_role` starts one fresh teammate under the role\'s internal preset and creates or reassigns its shared task.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-todo',

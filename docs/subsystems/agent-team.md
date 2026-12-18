@@ -103,6 +103,16 @@ Each record compiles into the agent preset `role-<id>`: the role instructions as
 
 An edit replaces the preset revision inside that role's serial slot: the previous revision unmounts and the compiled next revision mounts. An agent that already joined a revision keeps it, so a running teammate is unaffected by a later edit while the next teammate started after the edit uses the new instructions. `ctx.teamRoles.ready(presetId)` waits for an in-flight remount and reports whether the preset is usable, so a dispatcher mounts after the edit settles instead of racing it. A preset that cannot mount leaves the committed record in place, reports the failure as `broken` on that role's view, and mounts again on `retryPreset`.
 
+<a id="role-delegation"></a>
+
+## Role delegation
+
+The [`tool-team-roles` package](../../packages/team/tool-team-roles/README.md) turns a role record into a teammate. While Team mode is enabled, `list_team_roles` is visible to every member of the root's subagent tree and `delegate_to_role` is visible only to the root Lead. Both tools are removed when the mode turns off; a call that races the change fails with `TEAM_DISABLED` instead of touching the board. The catalog returns one compact row per role (`id`, `name`, `description`, `capabilities`, `builtin`, `order`) and reads the records without appending to a Session log.
+
+`delegate_to_role` validates the role, its usable preset, the configured subagent provider, and the model capability before it writes anything. A supplied `model` requires the role to declare `capabilities.model`; the role's model is the default when the call omits it, and the resolved model enters the child as `agentOptions.model`. Without `task_id`, the call records a pending task — subject from the brief's first line, description from the whole brief, plus submitted `blocked_by` and `write_scopes` — then starts the role agent under `agentPreset: role-<id>` and reassigns the task to the child. With `task_id`, it reads the task, requires `pending` or `in_progress`, starts the child, and reassigns at the revision it read. A task whose blockers are not all `completed` is recorded (new) or rejected (existing) and starts no agent. A failed activation leaves the task unchanged; a failed reassignment stops that exact child before the error returns, so no started agent survives without its task. Failures keep routable codes: `TEAM_ROLE_NOT_FOUND`, `TEAM_ROLE_PRESET_UNAVAILABLE`, `TEAM_ROLE_MODEL_DENIED`, `TEAM_LEAD_REQUIRED`, and the subagent's own code such as `ACTIVATION_LIMIT_REACHED`.
+
+The `team-lead` Agent preset mounts the package's `./lead-policy` entry, which registers one fixed `team:lead-policy` section at the `TEAM_LEAD_POLICY` order between the Team policy and the role catalog. The text fixes the dispatch order (requirements, designer, developer, tester), the parallel boundary (disjoint write scopes; dependencies for ordered work), the rule that no required task may be unfinished at the final answer, the handling of `failed` (retry, reassign, or explain) and `blocked` tasks, and the waiting-input loop: an owner blocks with `waiting-input` and messages the Lead, the Lead asks the user, then unblocks and sends the answer back. Only the Lead may `retry`, which returns the task to pending and clears its owner.
+
 <a id="format-generations"></a>
 
 ## Format generations

@@ -733,6 +733,7 @@
       "@deepseek-ai/dsh-subprocess-ssh": ["./packages/ssh/subprocess-ssh/src"],
       "@deepseek-ai/dsh-system-prompt": ["./packages/core/system-prompt/src"],
       "@deepseek-ai/dsh-team-roles": ["./packages/team/team-roles/src"],
+      "@deepseek-ai/dsh-tool-team-roles": ["./packages/team/tool-team-roles/src"],
       "@deepseek-ai/dsh-tencent-docs": ["./packages/connector/tencent-docs/src"],
       "@deepseek-ai/dsh-tencent-meeting": ["./packages/connector/tencent-meeting/src"],
       "@deepseek-ai/dsh-terminal": ["./packages/terminal/terminal/src"],

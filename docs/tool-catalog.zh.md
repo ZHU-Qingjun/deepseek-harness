@@ -52,6 +52,7 @@
 | `@deepseek-ai/dsh-tool-subagent-control` | `interrupt_agent`、`list_agents`、`send_message`、`wait_agent` | `ctx.tools`、`ctx.subagents`、`ctx.agents` | `tool/call`、`tool/result`、`child session events through ctx.subagents` | - | 共享控制工具发现并联系 subagent 树中的 Agent，中断有权控制的后代，并等待调用者收件箱中的输入。绑定提供方的 `tool-subagent` 实例提供委派工具。 |
 | `@deepseek-ai/dsh-tool-jobs` | `job_kill`、`job_list`、`job_output` | `ctx.tools`、`ctx.jobs`、`ctx.systemPrompt` | `tool/call`、`tool/result`、`user/message via agent.inject() for background completion notices` | - | 与任务种类无关的后台任务控制器：后台 bash 命令与 PTY 发送 都通过相同的 3 个工具读取、列出和终止。加载该插件会挂接控制器，从而启用生产方的 `ctx.jobs.start()`。 |
 | `@deepseek-ai/dsh-tool-agent-team` | `team_task_create`, `team_task_get`, `team_task_list`, `team_task_update` | `ctx.tools`, `ctx.systemPrompt`, `ctx.agentTeams`, `ctx.subagents`, `an exact live Team member Agent` | `tool/call`, `team/task`, `tool/result` | - | 四个任务板工具共享 subagent 树的根 Session。在根 Session 开启 Team 模式，会在标准 subagent 委派和控制工具之外增加任务板指导。标准 subagent 控制工具提供必需身份，不受 Team 模式影响；其结果汇报要求仅在 Team 模式关闭时出现。 |
+| `@deepseek-ai/dsh-tool-team-roles` | `delegate_to_role`、`list_team_roles` | `ctx.tools`、`ctx.agentTeams`、`ctx.teamRoles`、`ctx.subagents`、`an exact live Team Lead Agent` | `tool/call`、`team/task`、`subagent/start`、`tool/result` | - | 目录对已启用 Team 树的所有成员可见；派发只对其根可见。`delegate_to_role` 以角色的内部 preset 启动一个全新的队友，并创建或改派它的共享任务。 |
 | `@deepseek-ai/dsh-tool-todo` | `todo_write` | `ctx.tools`、`owning Agent session` | `tool/call`、`todo/write`、`tool/result` | - | todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为检查清单。`allowParallelInProgress` 是没有默认值的必填项，因此本目录明确选择 `true`，对应描述允许同时存在多个 `in_progress` 项。选择 `false` 的部署会获得同一工具，但描述会要求只能有 1 个活动任务。 |
 | `@deepseek-ai/dsh-experimental-tool-worktree` | `enter_worktree`, `exit_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `workspace-root/change`, `tool/result` | - | 在 Web 和 Desktop 上通过变更请求与工作树组合包启用；其他 profile 可以选择独立组合包。`enter_worktree` 把 Session 移入名称在它所在检出的池中选中的工作树，没有同名工作树时在现有写权限下从固定的本地提交创建新分支与检出目录。`exit_worktree` 把 Session 送回它来自的检出目录；分支与检出目录保留。 |
 | `@deepseek-ai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
@@ -2889,6 +2890,73 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
 来源：[`packages/team/tool-agent-team/src/index.ts`](../packages/team/tool-agent-team/src/index.ts)
 
 四个任务板工具共享 subagent 树的根 Session。在根 Session 开启 Team 模式，会在标准子代理委派和控制工具之外增加任务板指导。标准子代理控制工具提供必需身份，不受 Team 模式影响；其结果汇报要求仅在 Team 模式关闭时出现。
+
+<a id="deepseek-aidsh-tool-team-roles"></a>
+
+## `@deepseek-ai/dsh-tool-team-roles`
+
+### `delegate_to_role`
+
+把一个任务派发给指定的团队角色。只有根 Lead 可以调用。角色代理以该角色的 preset 作为全新的一层队友启动：它不能启动自己的代理，也不能调用 ask_user_question。当它需要用户决定时，会把问题报告给你，由你询问用户后再回复。未提供 task_id 时，调用会记录一个 pending 共享任务并将其绑定到新代理；提供 task_id 时则改派该任务。依赖未完成的任务会被记录但不启动代理，因此应在依赖完成后用它的 task_id 再次调用。启动失败会让任务保持 pending 并报告原因。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "role": {
+      "type": "string",
+      "description": "Role id from list_team_roles."
+    },
+    "brief": {
+      "type": "string",
+      "description": "The complete, self-contained task for the role agent, including acceptance criteria and the files it may change."
+    },
+    "task_id": {
+      "type": "string",
+      "description": "Existing shared task to reassign instead of creating one."
+    },
+    "blocked_by": {
+      "type": "array",
+      "description": "Task ids that must complete before a new task can start.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "write_scopes": {
+      "type": "array",
+      "description": "Advisory file or directory prefixes the new task writes, relative to the workspace root; no absolute paths or \"..\" segments.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "model": {
+      "type": "string",
+      "description": "Model id for this delegation. Allowed only when the role declares a model capability; it overrides the role's model for this agent."
+    }
+  },
+  "required": [
+    "role",
+    "brief"
+  ]
+}
+```
+
+Source: [`packages/team/tool-team-roles/src/index.ts`](../packages/team/tool-team-roles/src/index.ts)
+
+### `list_team_roles`
+
+列出此部署可运行的团队角色。每行包含角色 id、名称、说明、能力开关、是否为内置角色，以及它的目录顺序。用该 id 调用 delegate_to_role。
+
+```json
+{
+  "type": "object",
+  "properties": {}
+}
+```
+
+Source: [`packages/team/tool-team-roles/src/index.ts`](../packages/team/tool-team-roles/src/index.ts)
+
+目录对已启用 Team 树的所有成员可见；派发只对其根可见。`delegate_to_role` 以角色的内部 preset 启动一个全新的队友，并创建或改派它的共享任务。
 
 <a id="deepseek-aidsh-tool-todo"></a>
 

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`ask_user_question` 向用户请求确认、选择或缺失的信息。默认情况下，它会等待回答。设置 `mode: timed` 后，期限到达时模型可以继续独立工作，而问题仍可回答；`timeout: -1` 则无限期等待。存活的子 agent 不能调用此工具。调用方需提供回答界面。
+`ask_user_question` 向用户请求确认、选择或缺失的信息。默认情况下，它会等待回答。设置 `mode: timed` 后，期限到达时模型可以继续独立工作，而问题仍可回答；`timeout: -1` 则无限期等待。被派发的 agent 不能调用此工具：默认的 `rootOnly` 会拒绝它，并指向 Team 的 waiting-input 闭环。调用方需提供回答界面。
 
 ## 目录
 
@@ -35,9 +35,12 @@ kind: "package-reference"
   config:
     mode: timed
     timeout: 120
+    rootOnly: true
 ```
 
 以上片段是插件条目，不是顶层 `--patch` 条目。在 Web profile 中，请修改 `preset-standard` 的插件列表，或使用 Agent Preset 编辑器。`mode: legacy` 或省略配置会保留阻塞式 schema。条目中的 `timeout` 默认适用于每次 timed 调用；设为 `-1` 时会无限期等待，除非模型传入正数期限。模型传入的 `-1` 只适用于该次调用，包括其中的所有问题。
+
+`rootOnly` 默认为 true：在问题到达 `ctx.userQuestions` 之前，它会拒绝 Session 来源为 subagent 的调用方；失败信息要求该 agent 把问题交回它的 Lead，由 Lead 询问用户并解除共享任务的阻塞。设置 `rootOnly: false` 可保留旧行为：工具放行调用，`ctx.userQuestions` 仍会以 `DELEGATED_CALLER` 拒绝存活的子级。
 
 ### 何时调用该工具
 
@@ -71,7 +74,7 @@ kind: "package-reference"
 
 ### 调用何时失败
 
-Legacy 调用和 `timeout: -1` 调用会等待回答或取消；没有 answerer 接受时返回错误。有限时长的 timed 调用若没有 answerer，则在到期后返回 pending。取消调用，或调用方不是确切的存活运行时根时，也会返回错误。timed 调用以 `ToolArgsError` `INVALID_ARGS` 拒绝超出范围的 `timeout` 与重复的问题 id，以 `ToolContextUnavailableError` 拒绝缺少调用方 agent 的调用。存活的子 agent 会以 `DELEGATED_CALLER` 被拒绝，必须在最终结果中包含尚未解决的决定。
+Legacy 调用和 `timeout: -1` 调用会等待回答或取消；没有 answerer 接受时返回错误。有限时长的 timed 调用若没有 answerer，则在到期后返回 pending。取消调用，或调用方不是确切的存活运行时根时，也会返回错误。timed 调用以 `ToolArgsError` `INVALID_ARGS` 拒绝超出范围的 `timeout` 与重复的问题 id，以 `ToolContextUnavailableError` 拒绝缺少调用方 agent 的调用。默认 `rootOnly: true` 时，来源为 subagent 的调用方会在任何问题发出前以 `ToolContextUnavailableError` 被拒绝；错误信息要求它在结果中包含未解决的问题，以便 Lead 询问用户后解除共享任务的阻塞并回传答案。设置 `rootOnly: false` 时，问题会到达 `ctx.userQuestions`，它仍会像以前一样以 `DELEGATED_CALLER` 拒绝存活的子级。
 
 -----
 
@@ -154,7 +157,7 @@ assistant 工具调用保留问题。等待期间收到的回答会在下一步�
 
 - **Legacy 工具不会报告 pending**：它只返回回答或错误。原生 legacy 调用不进入 `userQuestions` 投影；中断的调用不能接受迟到回答。
 - **中断的 PTC 等待可能丢失问题**：若 `run_code` 进程在 `ask_user_question` 子调用记录 `tool/ptc-dispatch` 结果前结束，投影无法重建该子调用以接受迟到回答。
-- **运行时中归属于其他 agent 的 subagent 不能向用户提问**：`ask_user_question` 会以 `DELEGATED_CALLER` 拒绝归属于另一个 agent 的存活子级；该子级必须在最终结果中包含尚未解决的问题或决定。持久谱系不能决定这一边界，因此带有谱系的会话恢复为运行时根后可以正常提问。
+- **运行时中归属于其他 agent 的 subagent 不能向用户提问**：默认 `rootOnly: true` 时，`ask_user_question` 会拒绝来源为 subagent 的调用方，并指向 Team 的 waiting-input 闭环；`rootOnly: false` 时，`ctx.userQuestions` 仍会以 `DELEGATED_CALLER` 拒绝归属于另一个 agent 的存活子级。无论哪种，该子级都必须在最终结果中包含尚未解决的问题或决定。持久谱系不能决定这一边界，因此带有谱系的会话恢复为运行时根后可以正常提问。
 - **Native 回答渲染为 JSON 文本**：规范值仍为结构化数据，但模型侧结果使用紧凑 JSON，而非更丰富的内容块词汇。
 
 <a id="dev-note"></a>

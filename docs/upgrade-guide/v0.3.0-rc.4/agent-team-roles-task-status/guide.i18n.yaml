@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.3.0-rc.4/agent-team-roles-task-status/guide.md
 /:
-  en: 8697b4c5d578dc32
-  zh: 8aaf7065c833d8ff
+  en: a307793000aba304
+  zh: aa610482f73eafbe
 /team-roles-derive-internal-agent-presets:
   en: 39613acc87d63dc5
   zh: 0cac50e444057a51
 /team-roles-derive-internal-agent-presets/change:
-  en: 26b45338c38a24b6
-  zh: afa5300527e54bb0
+  en: 444b5e226c47fd5a
+  zh: 54bee06b0136efa3
 /team-roles-derive-internal-agent-presets/migration:
-  en: ed9b498588075ec3
-  zh: e4e91f013da2c5a2
+  en: 1b9fdf91bf4f3ea9
+  zh: f8667704fceedca4

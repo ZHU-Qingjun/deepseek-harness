@@ -5643,6 +5643,12 @@ export interface Config {
   mode?: 'legacy' | 'timed'
   /** Foreground wait before automatic continuation. Defaults to 120 seconds. */
   timeout?: number
+  /**
+   * Refuse calls from a delegated agent and point it at the waiting-input
+   * loop; defaults to true. Set false to leave admission to
+   * `ctx.userQuestions`, which still rejects a subagent caller.
+   */
+  rootOnly?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-ask-user -->
@@ -6116,6 +6122,23 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-subagent-control -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-team-roles -->
+<a id="deepseek-aidsh-tool-team-roles"></a>
+
+## `@deepseek-ai/dsh-tool-team-roles`
+
+- `inject`: `agentTeams` · `agents` · `subagents` · `systemPrompt` · `teamRoles` · `tools`
+- `source`: [`packages/team/tool-team-roles/src/index.ts`](../packages/team/tool-team-roles/src/index.ts)
+
+```ts config-catalog
+/** Deployment choices for role delegation. */
+export interface Config {
+  /** `ctx.subagents` provider that starts role agents; defaults to `spawn`. */
+  provider?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-team-roles -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-terminal -->
 <a id="deepseek-aidsh-tool-terminal"></a>
