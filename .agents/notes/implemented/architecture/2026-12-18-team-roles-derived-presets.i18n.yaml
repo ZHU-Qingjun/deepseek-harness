@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-18-team-roles-derived-presets.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-18-team-roles-derived-presets.md
+/agent-note-a-team-role-is-the-durable-entity-and-role-id-is-its-derived-preset:
+  en: 346c20d1165f7b67
+  zh: f41e5cebfe02e865
+/agent-note-a-team-role-is-the-durable-entity-and-role-id-is-its-derived-preset/problem:
+  en: 628d521166554c3b
+  zh: f0f67506d2a21dc6
+/agent-note-a-team-role-is-the-durable-entity-and-role-id-is-its-derived-preset/decision:
+  en: 465343089be1590c
+  zh: df05dcc63036b434
+/agent-note-a-team-role-is-the-durable-entity-and-role-id-is-its-derived-preset/alternatives-considered:
+  en: 0e3c66af4e52ff39
+  zh: b239057020908e32
+/agent-note-a-team-role-is-the-durable-entity-and-role-id-is-its-derived-preset/consequences:
+  en: ebfea523e70cc048
+  zh: 5357b34109e170ae

@@ -73,6 +73,28 @@ interface TeamTaskSnapshot {
 
 `pending` is unstarted or released, `in_progress` carries an owner, `completed` satisfies blockers, and `deleted` is a retained tombstone. Views expose `ownerId`, readiness, and advisory write-scope overlap without changing the durable snapshot.
 
+<a id="task-status-transitions"></a>
+
+## Task status transitions
+
+Every mutation is one compare-and-set on `revision`, and each action has one admitted transition. `claim` moves a ready `pending` task to `in_progress` under the caller and refuses a task another member owns; `release` returns an `in_progress` task the caller owns to `pending` without an owner; `complete` moves an `in_progress` task the caller owns to `completed`, which satisfies its dependents; `reopen` returns a `completed` task to `pending` without an owner; `reassign` lets only the Lead replace or clear the owner of a `pending` or `in_progress` task; `delete` refuses while a live task still names the task in `blockedBy`. A task is ready when every `blockedBy` target is `completed`; readiness and write-scope warnings are derived for the view and never stored.
+
+<a id="roles"></a>
+
+## Roles
+
+A team role is a durable record, and the preset its agent runs under is derived from it. The [`team-roles` package](../../packages/team/team-roles/README.md) owns the `team_roles` domain — version 1, one `roles` table keyed by role id — and the `ctx.teamRoles` service. A record holds `id`, `revision`, `name`, `description`, `instructions`, and the capability switches `filesystem`, `bash`, `web`, `skills`, and `model`. The built-in roles are `requirements`, `designer`, `developer`, and `tester`. A missing built-in role is seeded once at startup, an edited record is never replaced by its seed, and `reset` writes the seed content back under the same compare-and-set rule. An edit or reset that names a stored revision other than the current one fails with `TEAM_ROLE_STALE_REVISION` before anything is written.
+
+Each record compiles into the agent preset `role-<id>`: the role instructions as the persona prefix, agent instructions, time context, compaction, todo tracking, subagent controls, and the filesystem, shell, web, and skill rows its switches select. The preset carries `internal: true`, so a Session's preset roster omits it while `resolve` and `readDocument` still read its composition. The session roster therefore offers only presets a person selects.
+
+An edit replaces the preset revision inside that role's serial slot: the previous revision unmounts and the compiled next revision mounts. An agent that already joined a revision keeps it, so a running teammate is unaffected by a later edit while the next teammate started after the edit uses the new instructions. `ctx.teamRoles.ready(presetId)` waits for an in-flight remount and reports whether the preset is usable, so a dispatcher mounts after the edit settles instead of racing it. A preset that cannot mount leaves the committed record in place, reports the failure as `broken` on that role's view, and mounts again on `retryPreset`.
+
+<a id="format-generations"></a>
+
+## Format generations
+
+`team/task` records carry `version: 2`, and the `agentTeam` projection carries state version 7. A stored projection row of an earlier state version is folded from the Session log again instead of read in place, and a committed event generation is never rewritten or deleted. A later generation reserves `team/task` version 3 for a task bound to a role beside `agentTeam` state version 8: version 2 records stay readable by the readers that decode them, only a new mutation writes a version 3 record, and a checkpoint written under state version 7 is rebuilt from the log rather than migrated in place. No downgrade path exists between the generations. The [proposal](../../.agents/notes/proposed/architecture/2026-12-18-team-task-v3-checkpoint-format.md) owns the compatibility rule and the rebuild behavior.
+
 <a id="web-projection"></a>
 
 ## Web projection
@@ -191,4 +213,56 @@ async updateTask(caller: Agent, request: UpdateTeamTaskRequest, signal?: AbortSi
 Types: [Agent](core.md)
 
 Source: [`packages/team/agent-team/src/index.ts`](../../packages/team/agent-team/src/index.ts)
+
+<a id="ctxteamroles--teamroleregistry"></a>
+
+### `ctx.teamRoles` — `TeamRoleRegistry`
+
+Durable team role registry. Startup opens the `team_roles` domain, rejects a stored record whose id contradicts its key, seeds each missing built-in role, and mounts one derived preset per record. Edits compare-and-set the record, then replace that role's preset inside its own serial slot.
+
+```ts cordis-catalog
+/**
+ * Every role with the state of its derived preset.
+ * @returns roles in id order, each naming its preset and any activation failure.
+ */
+@Remote('list') list(): Promise<TeamRoleView[]>
+
+/**
+ * Replace the submitted fields of one role and remount its preset. A stale
+ * revision rejects the edit before anything is written.
+ * @param teamRole - the role to edit.
+ * @param request - revision the caller read, plus the fields to replace.
+ * @returns the committed record beside its remounted preset state.
+ * @throws {@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` for an unknown role and `TEAM_ROLE_STALE_REVISION` for a stale precondition.
+ */
+@Remote('update') update(teamRole: TeamRoleId, request: TeamRoleUpdate): Promise<TeamRoleView>
+
+/**
+ * Restore one built-in role's seed content and remount its preset. A stale
+ * revision rejects the reset before anything is written.
+ * @param teamRole - the role to restore.
+ * @param request - revision the caller read.
+ * @returns the restored record beside its remounted preset state.
+ * @throws {@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` without a built-in seed, `TEAM_ROLE_STALE_REVISION` when the precondition is stale.
+ */
+@Remote('reset') reset(teamRole: TeamRoleId, request: TeamRoleReset): Promise<TeamRoleView>
+
+/**
+ * Remount one role's preset without changing the record, for a preset whose
+ * activation failed or whose revision was lost.
+ * @param teamRole - the role whose preset is remounted.
+ * @returns the current role and remounted state, or undefined when the role is gone.
+ */
+@Remote('retryPreset') retryPreset(teamRole: TeamRoleId): Promise<TeamRoleView | undefined>
+
+/**
+ * Wait for a role's in-flight preset remount and report whether its preset is
+ * currently usable, so a dispatcher can mount after an edit settles.
+ * @param presetId - a derived preset id, such as `role-developer`.
+ * @returns whether that preset is mounted without an activation failure; false for any other id.
+ */
+async ready(presetId: string): Promise<boolean>
+```
+
+Source: [`packages/team/team-roles/src/index.ts`](../../packages/team/team-roles/src/index.ts)
 <!-- END GENERATED cordis-surface -->

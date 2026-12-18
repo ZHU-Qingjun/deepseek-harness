@@ -47,6 +47,8 @@ The Web definitions come from the `dsh-web-app` bundle, and the [`sdk-preset` pr
 
 The registry writes no declarations. The `read` Remote renders one declaration’s child list back as entry-list YAML (`!!js` conditions included) so a client can show what a preset composes; nothing accepts YAML back. A new preset or an override of a shipped one is a bundle patch: an `insert` of a `@deepseek-ai/dsh-agent-preset` row, or a patch keyed by that row’s id, installed into the profile with `plugin_manager`; Creator mode authors such bundles in conversation.
 
+The `list` Remote builds the roster a person chooses a Session preset from, and it omits every preset declared `internal: true` — one that another durable entity derives for its own execution. Such a preset still resolves, reads, mounts, and appears in `inspectCompositions()`; only the selection roster leaves it out.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

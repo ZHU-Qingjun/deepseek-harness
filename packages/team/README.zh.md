@@ -26,6 +26,7 @@ Team 包让同一子代理树中的智能体共享任务归属和依赖。服务
 |---|---|---|
 | [`agent-team/`](agent-team/README.zh.md) | 子代理树的共享任务板及持久化 Team 模式 | `ctx.agentTeams` |
 | [`tool-agent-team/`](tool-agent-team/README.zh.md) | Team 模式开启时提供共享任务工具 | 注册到 `ctx.tools` |
+| [`team-roles/`](team-roles/README.zh.md) | 持久角色定义及由它们派生的内部 `role-<id>` preset | `ctx.teamRoles` |
 
 <a id="related-documentation"></a>
 ## 相关文档

@@ -73,6 +73,28 @@ interface TeamTaskSnapshot {
 
 `pending` 表示未开始或已释放，`in_progress` 携带负责人，`completed` 满足依赖，`deleted` 是保留的墓碑记录。视图提供 `ownerId`、就绪性和写入范围重叠提示，不改变持久快照。
 
+<a id="task-status-transitions"></a>
+
+## 任务状态迁移
+
+每次变更都是对 `revision` 的一次 compare-and-set，每个 action 只有一条被接受的迁移。`claim` 把就绪的 `pending` 任务转为由调用方持有的 `in_progress`，并拒绝其他成员持有的任务；`release` 把调用方持有的 `in_progress` 任务转回不带负责人的 `pending`；`complete` 把调用方持有的 `in_progress` 任务转为 `completed`，从而满足其依赖方；`reopen` 把 `completed` 任务转回不带负责人的 `pending`；`reassign` 只允许 Lead 替换或清除 `pending` 或 `in_progress` 任务的负责人；`delete` 在仍有未删除任务在 `blockedBy` 中指明该任务时拒绝。当每个 `blockedBy` 目标都是 `completed` 时任务就绪；就绪性和写入范围告警只为视图推导，从不存储。
+
+<a id="roles"></a>
+
+## 角色
+
+团队角色是一条持久记录，其 agent 所运行的 preset 由它派生。[`team-roles` 包](../../packages/team/team-roles/README.zh.md)拥有 `team_roles` 域（版本 1，一张以角色 id 为键的 `roles` 表）和 `ctx.teamRoles` 服务。记录包含 `id`、`revision`、`name`、`description`、`instructions`，以及能力开关 `filesystem`、`bash`、`web`、`skills` 和 `model`。内置角色为 `requirements`、`designer`、`developer` 和 `tester`。缺失的内置角色在启动时写入一次，已被编辑的记录不会被种子覆盖，`reset` 在同样的 compare-and-set 规则下写回种子内容。编辑或重置所指的修订与当前存储的修订不一致时，在写入任何内容之前以 `TEAM_ROLE_STALE_REVISION` 失败。
+
+每条记录编译为 agent preset `role-<id>`：角色说明作为 persona 前缀，加上 agent instructions、时间上下文、压缩、待办跟踪、subagent 控制，以及其开关所选择的文件系统、shell、web 和 skill 行。该 preset 带有 `internal: true`，因此 Session 的 preset 名册会省略它，而 `resolve` 与 `readDocument` 仍可读取其组合。Session 名册因此只提供由人选择的 preset。
+
+编辑在角色的串行槽内替换 preset 修订：上一修订卸载，编译出的下一修订挂载。已经加入某个修订的 agent 保留该修订，因此正在运行的队友不受后续编辑影响，而编辑之后启动的下一个队友使用新的说明。`ctx.teamRoles.ready(presetId)` 等待进行中的重挂载并报告该 preset 是否可用，派发方因此可以在编辑落定之后挂载，而不与之竞争。无法挂载的 preset 保留已提交的记录，在该角色的视图上以 `broken` 报告失败，并在 `retryPreset` 时再次挂载。
+
+<a id="format-generations"></a>
+
+## 格式代次
+
+`team/task` 记录携带 `version: 2`，`agentTeam` 投影携带状态版本 7。早于当前状态版本的已存储投影行会从 Session 日志重新折叠，而不是就地读取；已提交的事件代次永不被重写或删除。后续代次为绑定角色的任务保留 `team/task` 版本 3，并为 `agentTeam` 状态版本 8 保留同样的位置：版本 2 记录对解码它们的读取方保持可读，只有新的变更才写入版本 3 记录，状态版本 7 写下的检查点从日志重建而不是就地迁移。这些代次之间没有降级路径。[提案](../../.agents/notes/proposed/architecture/2026-12-18-team-task-v3-checkpoint-format.zh.md)负责兼容规则和重建行为。
+
 <a id="web-projection"></a>
 
 ## Web 投影
@@ -191,4 +213,56 @@ async updateTask(caller: Agent, request: UpdateTeamTaskRequest, signal?: AbortSi
 Types: [Agent](core.zh.md)
 
 Source: [`packages/team/agent-team/src/index.ts`](../../packages/team/agent-team/src/index.ts)
+
+<a id="ctxteamroles--teamroleregistry"></a>
+
+### `ctx.teamRoles` — `TeamRoleRegistry`
+
+Durable team role registry. Startup opens the `team_roles` domain, rejects a stored record whose id contradicts its key, seeds each missing built-in role, and mounts one derived preset per record. Edits compare-and-set the record, then replace that role's preset inside its own serial slot.
+
+```ts cordis-catalog
+/**
+ * Every role with the state of its derived preset.
+ * @returns roles in id order, each naming its preset and any activation failure.
+ */
+@Remote('list') list(): Promise<TeamRoleView[]>
+
+/**
+ * Replace the submitted fields of one role and remount its preset. A stale
+ * revision rejects the edit before anything is written.
+ * @param teamRole - the role to edit.
+ * @param request - revision the caller read, plus the fields to replace.
+ * @returns the committed record beside its remounted preset state.
+ * @throws {@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` for an unknown role and `TEAM_ROLE_STALE_REVISION` for a stale precondition.
+ */
+@Remote('update') update(teamRole: TeamRoleId, request: TeamRoleUpdate): Promise<TeamRoleView>
+
+/**
+ * Restore one built-in role's seed content and remount its preset. A stale
+ * revision rejects the reset before anything is written.
+ * @param teamRole - the role to restore.
+ * @param request - revision the caller read.
+ * @returns the restored record beside its remounted preset state.
+ * @throws {@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` without a built-in seed, `TEAM_ROLE_STALE_REVISION` when the precondition is stale.
+ */
+@Remote('reset') reset(teamRole: TeamRoleId, request: TeamRoleReset): Promise<TeamRoleView>
+
+/**
+ * Remount one role's preset without changing the record, for a preset whose
+ * activation failed or whose revision was lost.
+ * @param teamRole - the role whose preset is remounted.
+ * @returns the current role and remounted state, or undefined when the role is gone.
+ */
+@Remote('retryPreset') retryPreset(teamRole: TeamRoleId): Promise<TeamRoleView | undefined>
+
+/**
+ * Wait for a role's in-flight preset remount and report whether its preset is
+ * currently usable, so a dispatcher can mount after an edit settles.
+ * @param presetId - a derived preset id, such as `role-developer`.
+ * @returns whether that preset is mounted without an activation failure; false for any other id.
+ */
+async ready(presetId: string): Promise<boolean>
+```
+
+Source: [`packages/team/team-roles/src/index.ts`](../../packages/team/team-roles/src/index.ts)
 <!-- END GENERATED cordis-surface -->

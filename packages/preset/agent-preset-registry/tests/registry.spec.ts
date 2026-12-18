@@ -86,6 +86,18 @@ describe('declarative preset revisions', () => {
     expect(roster.presets.find(row => row.id === 'standard')?.isDefault).toBe(true)
   })
 
+  it('keeps an internal preset out of the Session roster while still composing and reading it', async () => {
+    const ctx = await setup()
+    await declare(ctx, contribution('standard'))
+    await declare(ctx, { ...contribution('role-developer'), internal: true })
+    expect((await ctx.agentPresets.remoteExportList()).presets.map(row => row.id)).toEqual(['standard'])
+    expect(await ctx.agentPresets.list()).toContainEqual(expect.objectContaining({ id: 'role-developer' }))
+    expect((await ctx.agentPresets.resolve('role-developer')).id).toBe('role-developer')
+    expect((await ctx.agentPresets.readDocument('role-developer')).content).toBeDefined()
+    const roled = await agentOn(ctx, 'roled', 'role-developer')
+    expect(ctx.tools.getAll(roled).map(row => row.name)).toEqual(['role-developer'])
+  })
+
   it('rejects duplicate IDs without disposing the first definition', async () => {
     const ctx = await setup()
     await declare(ctx, contribution('standard'))

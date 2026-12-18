@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-18-role-danger-capability-confirmation.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-12-18-role-danger-capability-confirmation.md
+/agent-note-a-role-edit-that-widens-dangerous-capabilities-needs-the-person-s-confirmation:
+  en: 2c3ae6c860b14199
+  zh: 7c4eda8f86590bbc
+/agent-note-a-role-edit-that-widens-dangerous-capabilities-needs-the-person-s-confirmation/problem:
+  en: 751d9564fc957cf9
+  zh: 6706cbdab3b704a0
+/agent-note-a-role-edit-that-widens-dangerous-capabilities-needs-the-person-s-confirmation/proposal:
+  en: 2835ed10d28d83c2
+  zh: 204fc1aa46a802c0
+/agent-note-a-role-edit-that-widens-dangerous-capabilities-needs-the-person-s-confirmation/alternatives-considered:
+  en: 3a1e864dc4cc89e7
+  zh: 30c2492479760b19
+/agent-note-a-role-edit-that-widens-dangerous-capabilities-needs-the-person-s-confirmation/acceptance-criteria:
+  en: 1edce2730c1525d0
+  zh: 35fd87755bd2b822
+/agent-note-a-role-edit-that-widens-dangerous-capabilities-needs-the-person-s-confirmation/risks:
+  en: 7a9533b6c8300ead
+  zh: 48385ba3335f03a4

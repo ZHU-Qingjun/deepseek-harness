@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-18-team-approval-auto-block-hook.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-12-18-team-approval-auto-block-hook.md
+/agent-note-the-role-dispatch-plugin-owns-the-auto-block-hook-on-approval-request:
+  en: e46481a0eed6b008
+  zh: 1616ab68465966f4
+/agent-note-the-role-dispatch-plugin-owns-the-auto-block-hook-on-approval-request/problem:
+  en: 4a21ccda7ba5fe86
+  zh: e9dffc55d7e4e5e9
+/agent-note-the-role-dispatch-plugin-owns-the-auto-block-hook-on-approval-request/proposal:
+  en: 79a02429bbedd7a4
+  zh: 123e0004348fd558
+/agent-note-the-role-dispatch-plugin-owns-the-auto-block-hook-on-approval-request/alternatives-considered:
+  en: 701fe2b5e3abd09e
+  zh: a3e30d1e54fb0e03
+/agent-note-the-role-dispatch-plugin-owns-the-auto-block-hook-on-approval-request/acceptance-criteria:
+  en: aa116ccc49c1d29d
+  zh: 94fd8f98701822d5
+/agent-note-the-role-dispatch-plugin-owns-the-auto-block-hook-on-approval-request/risks:
+  en: 96fb87aa23177ff0
+  zh: 91ab818eb974a93f
