@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import type { PresetDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
 import * as AgentInstructions from '@deepseek-ai/dsh-agent-instructions'
 import CompactionBasic from '@deepseek-ai/dsh-compaction-basic'
 import ToolResultPruner from '@deepseek-ai/dsh-compaction-tool-result-pruner'
@@ -25,12 +26,7 @@ import { TeamRoleId } from '../src/index.ts'
 import type { TeamRoleRecord } from '../src/types.ts'
 
 /** One compiled row, group children included. */
-interface CompiledRow {
-  readonly id: string
-  readonly name: string
-  readonly config?: unknown
-  readonly group?: boolean
-}
+type CompiledRow = PresetDefinition['plugins'][number]
 
 /** The Config schema of one plugin, invoked the way the Loader invokes it. */
 type Validator = (config: unknown) => unknown
@@ -64,7 +60,7 @@ const ROLES: readonly string[] = ['requirements', 'designer', 'developer', 'test
  */
 function rowsOf(role: string): CompiledRow[] {
   const record = seedRole(TeamRoleId(role)) as TeamRoleRecord
-  const rows = compileRolePreset(record).plugins as unknown as CompiledRow[]
+  const rows = compileRolePreset(record).plugins
   return rows.flatMap((row) => {
     if (row.group !== true) return [row]
     const children = row.config as CompiledRow[]

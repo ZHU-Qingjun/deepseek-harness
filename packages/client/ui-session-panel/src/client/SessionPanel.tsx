@@ -314,6 +314,30 @@ export function SessionPanel({
             const titleId = `${panelElementId(sessionId)}-${section.id}`
             if (section.kind === 'activity' && reported.length === 0) return null
             const sectionCollapsed = collapsedSections[section.id] === true
+            // A registered section renders its own body; the activity section renders the filtered rows or the note that nothing matches.
+            const body = (): ReactNode => {
+              if (section.kind !== 'activity') {
+                return renderSlot('conversation.session.panel.section', owner, { only: section.id })
+              }
+              if (items.length === 0) {
+                return <p className={css.filterEmpty} data-activity-filter-empty="">{t('activity.filter.empty')}</p>
+              }
+              return (
+                <ActivitySection
+                  activityId={section.id}
+                  sectionTitle={section.label}
+                  items={items}
+                  dismissOverlay={owner.dismissOverlay}
+                  canHover={canHover}
+                  fold={autoCollapsed.has(section.id)}
+                  expanded={expandedSections[section.id] ?? false}
+                  onExpandedChange={setSectionExpanded}
+                  renderSlot={renderSlot}
+                  useContextMenu={useContextMenu}
+                  t={t}
+                />
+              )
+            }
             return (
               <section
                 key={section.id}
@@ -375,27 +399,7 @@ export function SessionPanel({
                     </span>
                   )}
                 </div>
-                <div className={css.body} hidden={sectionCollapsed}>
-                  {section.kind !== 'activity'
-                    ? renderSlot('conversation.session.panel.section', owner, { only: section.id })
-                    : items.length === 0
-                      ? <p className={css.filterEmpty} data-activity-filter-empty="">{t('activity.filter.empty')}</p>
-                      : (
-                        <ActivitySection
-                          activityId={section.id}
-                          sectionTitle={section.label}
-                          items={items}
-                          dismissOverlay={owner.dismissOverlay}
-                          canHover={canHover}
-                          fold={autoCollapsed.has(section.id)}
-                          expanded={expandedSections[section.id] ?? false}
-                          onExpandedChange={setSectionExpanded}
-                          renderSlot={renderSlot}
-                          useContextMenu={useContextMenu}
-                          t={t}
-                        />
-                      )}
-                </div>
+                <div className={css.body} hidden={sectionCollapsed}>{body()}</div>
               </section>
             )
           })}

@@ -4,7 +4,7 @@ import {
   Button, Input, Modal, RiskConfirmation, SegmentedControl, Switch, Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { NS } from './locales.ts'
+import type { NS, TeamRolesLocaleKey } from './locales.ts'
 import {
   type TeamRole, type TeamRoleCapabilities, type TeamRoleDraft, type TeamRolesState, type TeamRoleWriteOutcome,
 } from './team-roles-controller.ts'
@@ -12,6 +12,13 @@ import css from './TeamRoleCard.module.css'
 
 /** Capabilities a card confirms before it saves them for the first time. */
 type DangerousCapability = 'readwrite' | 'bash' | 'web'
+
+/** Locale key naming each filesystem capability on a card's tag row. */
+const FILESYSTEM_LABELS: Readonly<Record<TeamRoleCapabilities['filesystem'], TeamRolesLocaleKey>> = {
+  none: 'fs.none',
+  read: 'fs.read',
+  readwrite: 'fs.readwrite',
+}
 
 /**
  * Compare capability switches with the stored ones.
@@ -174,9 +181,7 @@ export function TeamRoleCard({ role, state, builtin, save, reset, retryMount, re
   const name = editing ? draft.name : role.name
   const description = editing ? draft.description : role.description
   const capabilities = editing ? draft.capabilities : role.capabilities
-  const filesystemLabel = t(capabilities.filesystem === 'none'
-    ? 'fs.none'
-    : capabilities.filesystem === 'read' ? 'fs.read' : 'fs.readwrite')
+  const filesystemLabel = t(FILESYSTEM_LABELS[capabilities.filesystem])
 
   return (
     <section className={css.card} data-team-role={roleId}>
@@ -211,84 +216,83 @@ export function TeamRoleCard({ role, state, builtin, save, reset, retryMount, re
         <p className={css.problem} role="alert" data-team-role-failure="">{t('writeFailed', { message: failure })}</p>
       )}
 
-      {editing
-        ? (
-          <form className={css.form} onSubmit={onSubmit}>
-            <label className={css.field} htmlFor={`${id}-name`}>
-              <span className={css.fieldLabel}>{t('field.name')}</span>
-              <Input id={`${id}-name`} value={draft.name} onChange={onChangeName} />
-            </label>
-            <label className={css.field} htmlFor={`${id}-description`}>
-              <span className={css.fieldLabel}>{t('field.description')}</span>
-              <Input id={`${id}-description`} value={draft.description} onChange={onChangeDescription} />
-            </label>
-            <label className={css.field} htmlFor={`${id}-instructions`}>
-              <span className={css.fieldLabel}>{t('field.instructions')}</span>
-              <textarea
-                id={`${id}-instructions`}
-                className={css.instructions}
-                value={draft.instructions}
-                rows={6}
-                onChange={onChangeInstructions}
-              />
-            </label>
-            <div className={css.field}>
-              <span className={css.fieldLabel}>{t('field.filesystem')}</span>
-              <SegmentedControl
-                id={`${id}-filesystem`}
-                value={draft.capabilities.filesystem}
-                label={t('field.filesystem')}
-                options={[
-                  { value: 'none', label: t('fs.none') },
-                  { value: 'read', label: t('fs.read') },
-                  { value: 'readwrite', label: t('fs.readwrite') },
-                ]}
-                onChange={onFilesystem}
-              />
-            </div>
-            <div className={css.toggles}>
-              <span className={css.toggle}>
-                <Switch checked={draft.capabilities.bash} label={t('field.bash')} onChange={onBash} />
-                <span>{t('field.bash')}</span>
-              </span>
-              <span className={css.toggle}>
-                <Switch checked={draft.capabilities.web} label={t('field.web')} onChange={onWeb} />
-                <span>{t('field.web')}</span>
-              </span>
-              <span className={css.toggle}>
-                <Switch checked={draft.capabilities.skills} label={t('field.skills')} onChange={onSkills} />
-                <span>{t('field.skills')}</span>
-              </span>
-            </div>
-            <label className={css.field} htmlFor={`${id}-model`}>
-              <span className={css.fieldLabel}>{t('field.model')}</span>
-              <Input
-                id={`${id}-model`}
-                value={draft.capabilities.model ?? ''}
-                placeholder={t('field.modelPlaceholder')}
-                onChange={onChangeModel}
-              />
-            </label>
-            <div className={css.actions}>
-              <Button variant="outline" onClick={cancelEdit}>{t('cancel')}</Button>
-              <Button variant="primary" type="submit" disabled={busy || stale}>
-                {busy ? t('saving') : t('save')}
-              </Button>
-            </div>
-          </form>
-        )
-        : (
-          <div className={css.actions}>
-            <Button variant="outline" onClick={beginEdit} disabled={stale}>{t('edit')}</Button>
-            {builtin && (
-              <Button variant="outline" onClick={openReset} disabled={busy || stale}>{t('restore')}</Button>
-            )}
-            {role.broken !== undefined && (
-              <Button variant="outline" onClick={retry} disabled={busy}>{t('retryMount')}</Button>
-            )}
-            {stale && <Button variant="primary" onClick={reloadRoles}>{t('reload')}</Button>}
+      {editing && (
+        <form className={css.form} onSubmit={onSubmit}>
+          <label className={css.field} htmlFor={`${id}-name`}>
+            <span className={css.fieldLabel}>{t('field.name')}</span>
+            <Input id={`${id}-name`} value={draft.name} onChange={onChangeName} />
+          </label>
+          <label className={css.field} htmlFor={`${id}-description`}>
+            <span className={css.fieldLabel}>{t('field.description')}</span>
+            <Input id={`${id}-description`} value={draft.description} onChange={onChangeDescription} />
+          </label>
+          <label className={css.field} htmlFor={`${id}-instructions`}>
+            <span className={css.fieldLabel}>{t('field.instructions')}</span>
+            <textarea
+              id={`${id}-instructions`}
+              className={css.instructions}
+              value={draft.instructions}
+              rows={6}
+              onChange={onChangeInstructions}
+            />
+          </label>
+          <div className={css.field}>
+            <span className={css.fieldLabel}>{t('field.filesystem')}</span>
+            <SegmentedControl
+              id={`${id}-filesystem`}
+              value={draft.capabilities.filesystem}
+              label={t('field.filesystem')}
+              options={[
+                { value: 'none', label: t('fs.none') },
+                { value: 'read', label: t('fs.read') },
+                { value: 'readwrite', label: t('fs.readwrite') },
+              ]}
+              onChange={onFilesystem}
+            />
           </div>
-        )}
+          <div className={css.toggles}>
+            <span className={css.toggle}>
+              <Switch checked={draft.capabilities.bash} label={t('field.bash')} onChange={onBash} />
+              <span>{t('field.bash')}</span>
+            </span>
+            <span className={css.toggle}>
+              <Switch checked={draft.capabilities.web} label={t('field.web')} onChange={onWeb} />
+              <span>{t('field.web')}</span>
+            </span>
+            <span className={css.toggle}>
+              <Switch checked={draft.capabilities.skills} label={t('field.skills')} onChange={onSkills} />
+              <span>{t('field.skills')}</span>
+            </span>
+          </div>
+          <label className={css.field} htmlFor={`${id}-model`}>
+            <span className={css.fieldLabel}>{t('field.model')}</span>
+            <Input
+              id={`${id}-model`}
+              value={draft.capabilities.model ?? ''}
+              placeholder={t('field.modelPlaceholder')}
+              onChange={onChangeModel}
+            />
+          </label>
+          <div className={css.actions}>
+            <Button variant="outline" onClick={cancelEdit}>{t('cancel')}</Button>
+            <Button variant="primary" type="submit" disabled={busy || stale}>
+              {busy ? t('saving') : t('save')}
+            </Button>
+          </div>
+        </form>
+      )}
+      {!editing && (
+        <div className={css.actions}>
+          <Button variant="outline" onClick={beginEdit} disabled={stale}>{t('edit')}</Button>
+          {builtin && (
+            <Button variant="outline" onClick={openReset} disabled={busy || stale}>{t('restore')}</Button>
+          )}
+          {role.broken !== undefined && (
+            <Button variant="outline" onClick={retry} disabled={busy}>{t('retryMount')}</Button>
+          )}
+          {stale && <Button variant="primary" onClick={reloadRoles}>{t('reload')}</Button>}
+        </div>
+      )}
 
       <RiskConfirmation
         open={granted !== undefined}
