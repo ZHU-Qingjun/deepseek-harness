@@ -6,6 +6,8 @@
   - button "自动化任务"
   - button "从侧边栏取消固定自动化任务"
   - button "更多"
+- navigation "固定面板":
+  - button "团队角色"
 - text: 工作区
 - button "搜索会话"
 - textbox "搜索会话名称"
