@@ -82,6 +82,7 @@
 }
 
 :global([data-windows-titlebar]) .collapsed .panelList,
+:global([data-windows-titlebar]) .collapsed .entryList,
 :global([data-windows-titlebar]) .collapsed .regionArea,
 :global([data-windows-titlebar]) .collapsed .footArea {
   display: none;
@@ -180,6 +181,7 @@
   [data-slot='sidebar.session.action'] :not([data-slot-children='sidebar.session.action']) *
 )) > *,
 .railIn .panelList,
+.railIn .entryList,
 .railIn .regionArea {
   animation: rail-in 150ms var(--ds-ease-in-out) backwards;
 }
@@ -599,7 +601,7 @@
   min-height: 0;
   display: grid;
   grid-template-columns: 4px minmax(0, 1fr) calc(var(--dsh-sidebar-inline-padding) - 2px);
-  grid-template-rows: 8px max-content 2px max-content;
+  grid-template-rows: 8px max-content 2px max-content max-content;
   align-content: start;
   margin-left: -4px;
   margin-right: calc(2px - var(--dsh-sidebar-inline-padding));
@@ -767,6 +769,19 @@
   margin-bottom: 8px;
 }
 
+/* Fixed panel launchers keep the panel rows' geometry in their own region,
+   after the panel list and its More menu and before the workspace section. The
+   grid row collapses while the list has no registrations. */
+.entryList {
+  grid-column: 2;
+  grid-row: 4;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
 /* Panel entries use a 3px paint inset, the New Session bar's 12px radius,
    the session rows' hover/selected fill, and the primary ink. */
 .panelRow {
@@ -829,7 +844,8 @@
   white-space: nowrap;
 }
 
-.collapsed .panelList {
+.collapsed .panelList,
+.collapsed .entryList {
   gap: 12px;
   margin-bottom: 12px;
 }
@@ -852,7 +868,7 @@
 /* The workspace seat stays mounted while its wide and rail bodies change. */
 .regionArea {
   grid-column: 2;
-  grid-row: 4;
+  grid-row: 5;
   min-height: 0;
   min-width: 0;
   display: flex;
@@ -905,6 +921,7 @@
     [data-slot='sidebar.session.action'] :not([data-slot-children='sidebar.session.action']) *
   )) > *,
   .railIn .panelList,
+  .railIn .entryList,
   .railIn .footArea,
   .railIn .regionArea {
     transition: none;

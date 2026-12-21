@@ -35,7 +35,7 @@ Each role card shows its name, description, capability tags, a **Built-in** badg
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Host half is an empty `apply`, present only so the package holds a Loader row the client module system serves the browser half for. The browser half registers `TeamRolesPage` as the `main` panel keyed `team-roles` and the row that selects it into the sidebar's `sidebar.panellist` list at order 20, while `remote.teamRoles` exists: that order follows the Plugins and Automation tasks rows, and the sidebar appends its own More launcher after the last row. The page state lives in `TeamRolesController`: one `teamRoles/list` read fills the cards, and `teamRoles/update`, `teamRoles/reset`, and `teamRoles/retryPreset` calls fold their outcomes back into the same state. A write carries the revision the page read, so the Host rejects a stale edit with `TEAM_ROLE_STALE_REVISION` and the card asks for a reload instead of overwriting. Each card owns its draft form, its risk acknowledgement, and its restore confirmation. Built-in role ids are spelled in `builtin-roles.ts` because a client package must not depend on a Host package.
+The Host half is an empty `apply`, present only so the package holds a Loader row the client module system serves the browser half for. The browser half registers `TeamRolesPage` as the `main` panel keyed `team-roles` and the launcher that selects it into the sidebar's `sidebar.panellist.fixed` list, while `remote.teamRoles` exists: the sidebar renders that list in its own region after the panel list and its More menu and before the workspace browser, so the launcher is always shown, cannot be unpinned, and never enters the More menu. The page state lives in `TeamRolesController`: one `teamRoles/list` read fills the cards, and `teamRoles/update`, `teamRoles/reset`, and `teamRoles/retryPreset` calls fold their outcomes back into the same state. A write carries the revision the page read, so the Host rejects a stale edit with `TEAM_ROLE_STALE_REVISION` and the card asks for a reload instead of overwriting. Each card owns its draft form, its risk acknowledgement, and its restore confirmation. Built-in role ids are spelled in `builtin-roles.ts` because a client package must not depend on a Host package.
 
 </details>
 
@@ -44,7 +44,7 @@ The Host half is an empty `apply`, present only so the package holds a Loader ro
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [ui-sidebar](../ui-sidebar/README.md) — the navigation shell, its `sidebar.panellist` list, and the More launcher the row's order places it before.
+- [ui-sidebar](../ui-sidebar/README.md) — the navigation shell, its `sidebar.panellist` and `sidebar.panellist.fixed` lists, and the More launcher between them.
 - [ui-layout](../ui-layout/README.md) — the layout owner whose `main` keyed slot renders the selected panel.
 - [team-roles](../../team/team-roles/README.md) — the Host registry, its records, and the presets derived from them.
 - [ui-primitives](../ui-primitives/README.md) — the buttons, inputs, switches, and confirmation dialogs the page renders.

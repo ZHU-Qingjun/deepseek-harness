@@ -39,8 +39,8 @@ async function setup(servesRemote: boolean) {
     children: {
       'main': { kind: 'keyed', scope: 'root' },
       'sidebar.panellist': { kind: 'list', scope: 'root' },
-      // Declared so the case can prove the Plugins page kept no entry of its own.
-      'plugins.item': { kind: 'list', scope: 'root' },
+      // Declared so the case can prove the row left the customizable panel list.
+      'sidebar.panellist.fixed': { kind: 'list', scope: 'root' },
     },
   } as never, () => null)
   const list = vi.fn<() => Promise<unknown>>(() => Promise.resolve({ ok: true, value: [role()] }))
@@ -56,7 +56,7 @@ async function setup(servesRemote: boolean) {
 async function bench() {
   const b = await setup(true)
   await b.fiber.await()
-  const row = () => b.ctx.slots.entries('sidebar.panellist').find(candidate => candidate.locale === NS)
+  const row = () => b.ctx.slots.entries('sidebar.panellist.fixed').find(candidate => candidate.locale === NS)
   const page = () => b.ctx.slots.entries('main').find(candidate => candidate.options.key === 'team-roles')
   await vi.waitFor(() => { expect(row()).toBeDefined() })
   return { ...b, row, page }
@@ -71,9 +71,9 @@ describe('team-roles panel apply', () => {
     expect(inject).toEqual(['slots', 'locale', 'remote', 'remote.teamRoles'])
   })
 
-  it('registers one sidebar row under the panel id, last before More', async () => {
+  it('registers one fixed sidebar launcher under the panel id and its page title', async () => {
     const { row } = await bench()
-    expect(row()!.options).toMatchObject({ id: 'team-roles', order: 20 })
+    expect(row()!.options).toMatchObject({ id: 'team-roles' })
     expect(resolveSlotLabel(row()!.options.label)).toBe('团队角色')
     expect(row()!.locale).toBe(NS)
   })
@@ -83,16 +83,16 @@ describe('team-roles panel apply', () => {
     expect(ctx.slots.entries('main').map(entry => entry.options.key)).toEqual(['team-roles'])
   })
 
-  it('leaves no entry on the Plugins page it left', async () => {
+  it('leaves no entry in the customizable panel list it came from', async () => {
     const { ctx } = await bench()
-    expect(ctx.slots.entries('plugins.item')).toEqual([])
+    expect(ctx.slots.entries('sidebar.panellist')).toEqual([])
   })
 
   it('registers nothing while the Host serves no teamRoles Remote', async () => {
     const { ctx, fiber } = await setup(false)
     // Cordis leaves the fiber pending on the unmet `remote.teamRoles` injection.
     expect(fiber.state).toBe(0)
-    expect(ctx.slots.entries('sidebar.panellist')).toEqual([])
+    expect(ctx.slots.entries('sidebar.panellist.fixed')).toEqual([])
     expect(ctx.slots.entries('main')).toEqual([])
   })
 

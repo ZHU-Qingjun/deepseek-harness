@@ -17,7 +17,7 @@ description: "新增的 `team-roles` 包存储持久团队角色并由它们派�
 - `web-app` bundle 新增第六个 preset `team-lead`：标准工具集、Lead persona，以及新 `TEAM_LEAD_POLICY` 顺序上的固定 `team:lead-policy` 段落，并复制到 `sdk-preset`。
 - `@deepseek-ai/dsh-tool-ask-user` 新增 `rootOnly`，默认 `true`。来源为 subagent 的调用方会在任何问题发出前失败，并被告知经由它的 Lead 转达问题。`rootOnly: false` 放行调用，而 `ctx.userQuestions` 仍以 `DELEGATED_CALLER` 拒绝存活的子级。
 - `delegate_to_role` 仅在角色声明 `capabilities.model` 时接受 `model`，并以 `agentOptions.model` 传入子代理。
-- `@deepseek-ai/dsh-client-ui-settings-team-roles` 在侧栏新增**团队角色**面板，编辑只影响新会话与新派发；共享任务新增按会话保留的状态筛选与按角色显示的负责人，失败任务改记为失败。
+- `@deepseek-ai/dsh-client-ui-settings-team-roles` 在侧栏新增独立的**团队角色**入口，位于新增的 `sidebar.panellist.fixed` 区域（面板列表与工作区区域之间），编辑只影响新会话与新派发；共享任务新增按会话保留的状态筛选与按角色显示的负责人，失败任务改记为失败。
 
 受影响范围：编写 preset 或角色组合的 profile，渲染名册或任务视图的客户端，以及依赖子代理调用 `ask_user_question` 的部署。
 
@@ -29,4 +29,4 @@ description: "新增的 `team-roles` 包存储持久团队角色并由它们派�
 4. 没有已存储的 Session 需要迁移：更早的检查点重新折叠。
 5. 不希望标注等待的部署设置 `autoBlockOnApproval: false`。
 6. 设置 `rootOnly: false` 可恢复 `ask_user_question` 之前的放行行为。
-7. 正式发布的 `web-app` bundle 已挂载团队角色面板；自定义客户端 bundle 需加上 `@deepseek-ai/dsh-client-ui-settings-team-roles`，由它注册侧栏条目与 `team-roles` 主面板。`ctx.teamRoles` 本身仍只有 Remote。
+7. 正式发布的 `web-app` bundle 已挂载团队角色入口；自定义客户端 bundle 需加上 `@deepseek-ai/dsh-client-ui-settings-team-roles`，由它注册 `sidebar.panellist.fixed` 入口与 `team-roles` 主面板。替换侧栏外壳的实现在渲染 `sidebar.panellist` 时也必须渲染 `sidebar.panellist.fixed`，否则该入口会消失。`ctx.teamRoles` 本身仍只有 Remote。

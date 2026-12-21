@@ -5,14 +5,14 @@
  * @see [Collapse behavior](../../README.md#collapse-behavior)
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import clsx from 'clsx'
 import {
   FishLogo, IconAppsAddOutlineRegular, IconNewChatOutlineMedium, IconNewChatOutlineRegular,
   IconPanelLeftOutlineRegular, IconPinFillRegular, focusWithoutRing, isBehindModal, isDarwinDesktop, Menu, ShortcutKeys, Toast,
   Tooltip, useModalLayer, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { InjectFace, PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { InjectFace, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   SidebarPanelActionsOwnerProps, SidebarPanelMetadata, SidebarRootComponentProps, SidebarRootInjected, SidebarSectionHookContext,
   SidebarSectionOwnerProps,
@@ -38,9 +38,15 @@ type PanelRowProps =
   Pick<SidebarPanelMetadata, 'id' | 'label'>
   & Pick<SidebarSectionOwnerProps, 'wide'>
   & Pick<PropsRuntime<'sidebar'>, 'usePanelInfo'>
-  & Pick<InjectFace<SidebarRootInjected>, 'selectPanel' | 'trackEntryClick' | 'setPinned'>
-  & { readonly unpinLabel: string; readonly unpinTooltip: string; readonly canUnpin: boolean }
-  & PropsRenderFactories
+  & Pick<InjectFace<SidebarRootInjected>, 'selectPanel' | 'trackEntryClick'>
+  & {
+    /** Glyph registered for this panel, rendered at the row's icon size and selection state. */
+    readonly icon: (state: { readonly size: number; readonly active: boolean }) => ReactNode
+    /** Content after the title; fixed entries carry none. */
+    readonly trailing?: ((state: { readonly wide: boolean; readonly active: boolean }) => ReactNode) | undefined
+    /** Unpin affordance; fixed entries are never pinnable. */
+    readonly unpin?: { readonly label: string; readonly tooltip: string; readonly onUnpin: () => void } | undefined
+  }
 
 /** Analytics category of an official panel; other panels are never reported. */
 function officialEntry(id: string): 'plugin' | 'cron' | undefined {
@@ -50,10 +56,10 @@ function officialEntry(id: string): 'plugin' | 'cron' | undefined {
 
 /** Each panel row subscribes only to its own selection state. */
 function PanelRow({
-  id, label, wide, unpinLabel, unpinTooltip, canUnpin, usePanelInfo, selectPanel, setPinned, trackEntryClick, renderFactorySlot,
+  id, label, wide, icon, trailing, unpin, usePanelInfo, selectPanel, trackEntryClick,
 }: PanelRowProps) {
   const active = usePanelInfo(info => info.activePanelId === id)
-  const trailing = useId()
+  const trailingId = useId()
   return (
     <div className={clsx(css.panelEntry, wide && css.panelEntryWide, active && css.panelEntryActive)}>
       <Tooltip label={label} delayMs={500} disabled={wide}>
@@ -61,7 +67,7 @@ function PanelRow({
           type="button"
           className={css.panelRow}
           aria-label={label}
-          aria-describedby={trailing}
+          aria-describedby={trailing === undefined ? undefined : trailingId}
           aria-current={active ? 'page' : undefined}
           onClick={() => {
             const entry = officialEntry(id)
@@ -70,23 +76,23 @@ function PanelRow({
           }}
         >
           <span className={css.panelGlyph} aria-hidden="true">
-            {renderFactorySlot('sidebar.panel.icon', { id, size: wide ? 16 : 18, active })}
+            {icon({ size: wide ? 16 : 18, active })}
           </span>
           {wide && (
             <span className={clsx(css.panelTitle, css.wide)}>
               {label}
             </span>
           )}
-          <span id={trailing} className={css.panelTrailing}>{renderFactorySlot('sidebar.panel.trailing', { id, wide, active })}</span>
+          {trailing !== undefined && <span id={trailingId} className={css.panelTrailing}>{trailing({ wide, active })}</span>}
         </button>
       </Tooltip>
-      {wide && canUnpin && <Tooltip label={unpinTooltip} side="bottom" align="end" delayMs={500} portal>
-        <button type="button" className={css.panelUnpin} aria-label={unpinLabel} onClick={(event) => {
+      {wide && unpin !== undefined && <Tooltip label={unpin.tooltip} side="bottom" align="end" delayMs={500} portal>
+        <button type="button" className={css.panelUnpin} aria-label={unpin.label} onClick={(event) => {
           // Unpin is rendered only while this navigation also renders More.
           const navigation = event.currentTarget.closest('nav') as HTMLElement
           const more = navigation.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement
           focusWithoutRing(more)
-          setPinned(id, false)
+          unpin.onUnpin()
         }}>
           <IconPinFillRegular size={14} />
         </button>
@@ -142,6 +148,7 @@ export function SidebarRoot({
   trackEntryClick,
   useRemoteAccess,
   usePanels,
+  useEntries,
   useEntryPins,
   useEntryActions,
   useShortcuts,
@@ -151,6 +158,7 @@ export function SidebarRoot({
   renderFactorySlot,
 }: SidebarRootComponentProps) {
   const panels = usePanels(snapshot => snapshot)
+  const entries = useEntries(snapshot => snapshot)
   const unpinned = useEntryPins(ids => ids)
   const activePanelId = usePanelInfo(info => info.activePanelId)
   const hasEntryActions = useEntryActions(registered => registered)
@@ -385,14 +393,18 @@ export function SidebarRoot({
                   id={id}
                   label={label}
                   wide={wide}
-                  unpinLabel={t('panels.unpin', { name: label })}
-                  unpinTooltip={t('panels.unpinTooltip')}
-                  canUnpin={hasEntryActions && id !== FIXED_PANEL_ID}
-                  setPinned={setPinned}
+                  icon={state => renderFactorySlot('sidebar.panel.icon', { id, ...state })}
+                  trailing={state => renderFactorySlot('sidebar.panel.trailing', { id, ...state })}
+                  unpin={hasEntryActions && id !== FIXED_PANEL_ID
+                    ? {
+                        label: t('panels.unpin', { name: label }),
+                        tooltip: t('panels.unpinTooltip'),
+                        onUnpin: () => { setPinned(id, false) },
+                      }
+                    : undefined}
                   usePanelInfo={usePanelInfo}
                   selectPanel={selectPanel}
                   trackEntryClick={trackEntryClick}
-                  renderFactorySlot={renderFactorySlot}
                 />
               ))}
               {hasEntryActions && (
@@ -407,6 +419,22 @@ export function SidebarRoot({
                   renderSlot={renderSlot}
                 />
               )}
+            </nav>
+          )}
+          {entries.length > 0 && (
+            <nav className={css.entryList} aria-label={t('panels.fixed')}>
+              {entries.map(({ id, label }) => (
+                <PanelRow
+                  key={id}
+                  id={id}
+                  label={label}
+                  wide={wide}
+                  icon={state => renderSlot('sidebar.panellist.fixed', state, { only: id })}
+                  usePanelInfo={usePanelInfo}
+                  selectPanel={selectPanel}
+                  trackEntryClick={trackEntryClick}
+                />
+              ))}
             </nav>
           )}
           <div className={css.regionArea}>

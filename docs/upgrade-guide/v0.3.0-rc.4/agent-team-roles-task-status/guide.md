@@ -17,7 +17,7 @@ English | [中文](guide.zh.md)
 - The `web-app` bundle ships a sixth preset, `team-lead`: the standard tools, a Lead persona, and the fixed `team:lead-policy` section at the new `TEAM_LEAD_POLICY` order, copied into `sdk-preset`.
 - `@deepseek-ai/dsh-tool-ask-user` adds `rootOnly`, default `true`. A caller with subagent origin now fails before any question is asked and is told to relay the question through its Lead. `rootOnly: false` passes the call through, and `ctx.userQuestions` still rejects a live child with `DELEGATED_CALLER`.
 - `delegate_to_role` accepts `model` only when the role declares `capabilities.model`, and passes it as `agentOptions.model`.
-- `@deepseek-ai/dsh-client-ui-settings-team-roles` adds the sidebar's **Team roles** panel. Its edits reach new Sessions and dispatches only; shared tasks gain a per-Session status filter and role-named owners, and a failed task reads failed.
+- `@deepseek-ai/dsh-client-ui-settings-team-roles` adds the sidebar's own **Team roles** entry, in the new `sidebar.panellist.fixed` region between the panel list and the Workspaces section. Its edits reach new Sessions and dispatches only; shared tasks gain a per-Session status filter and role-named owners, and a failed task reads failed.
 
 Affected: profiles composing presets or roles, clients rendering the roster or task views, and deployments relying on a subagent calling `ask_user_question`.
 
@@ -29,4 +29,4 @@ Affected: profiles composing presets or roles, clients rendering the roster or t
 4. No stored Session needs migration: earlier checkpoints refold.
 5. Set `autoBlockOnApproval: false` where waits should not be annotated.
 6. Set `rootOnly: false` to restore the previous pass-through behavior for `ask_user_question`.
-7. The shipped `web-app` bundle mounts the Team roles panel; a custom client bundle adds `@deepseek-ai/dsh-client-ui-settings-team-roles` to register the sidebar row and the `team-roles` main panel. `ctx.teamRoles` stays Remote-only.
+7. The shipped `web-app` bundle mounts the Team roles entry; a custom client bundle adds `@deepseek-ai/dsh-client-ui-settings-team-roles` to register the `sidebar.panellist.fixed` launcher and the `team-roles` main panel. A sidebar replacement that renders `sidebar.panellist` must also render `sidebar.panellist.fixed`, or the entry disappears. `ctx.teamRoles` stays Remote-only.

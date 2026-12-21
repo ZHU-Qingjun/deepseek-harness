@@ -52,6 +52,16 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      */
     'sidebar.panellist': { kind: 'list'; scope: 'root'; owner: SidebarPanelIconOwnerProps }
     /**
+     * Panel launchers the deployment always shows. The sidebar renders one row
+     * per registration in its own navigation region, after the panel list and
+     * its More menu and before the workspace browser; the region renders only
+     * while this list has registrations. Each list id addresses the matching
+     * main panel, registrants supply only the icon, and the sidebar resolves
+     * the row label from list metadata. These launchers never enter the More
+     * menu and have no unpin action.
+     */
+    'sidebar.panellist.fixed': { kind: 'list'; scope: 'root'; owner: SidebarPanelIconOwnerProps }
+    /**
      * Non-interactive inline content at the end of a panel's navigation row, registered with the panel's id, such as a
      * count. The expanded row lays it out after its title, before the space its unpin action takes, so a row without
      * content keeps its full title width; the collapsed rail shows it over the icon's top trailing corner. It renders
@@ -253,6 +263,8 @@ export type SidebarRootInjected = {
   /** Private reactive sources bound to framework selector hooks. */
   hooks: {
     panels: ObservableSnapshot<readonly SidebarPanelMetadata[]>
+    /** Fixed panel launchers, rendered in their own region after the panel list. */
+    entries: ObservableSnapshot<readonly SidebarPanelMetadata[]>
     shortcuts: ObservableSnapshot<readonly ShortcutCatalogEntry[]>
     /** Ids of unpinned panel launchers held in memory until plugin reload. */
     entryPins: ObservableSnapshot<readonly string[]>
@@ -273,6 +285,7 @@ export type SidebarRootComponentProps =
     | 'sidebar.brand.name'
     | 'sidebar.toggle.badge'
     | 'sidebar.panellist.actions'
+    | 'sidebar.panellist.fixed'
     | 'sidebar.workspaces'
     | 'sidebar.settings'
     | 'sidebar.footer.action'

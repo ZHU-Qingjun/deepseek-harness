@@ -1,9 +1,9 @@
 /**
  * The team-roles panel, browser half: the four durable roles over the Host's
- * `teamRoles` Remote, as a first-level sidebar entry. Each card edits one
- * record at the revision it read, restores a built-in role, and retries a
- * derived preset that failed to mount. The panel registers while the Host
- * serves that Remote.
+ * `teamRoles` Remote, as a first-level sidebar entry of its own. Each card
+ * edits one record at the revision it read, restores a built-in role, and
+ * retries a derived preset that failed to mount. The panel registers while the
+ * Host serves that Remote.
  */
 
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
@@ -44,13 +44,6 @@ export const NS = 'settings.teamRoles'
  */
 const PANEL_ID = 'team-roles' as MainPanelId
 
-/**
- * Row position. The Plugins row holds `0` and Automation tasks `10`, and the
- * sidebar appends its own More launcher after the last row, so `20` keeps this
- * row last among the panel rows and immediately before More.
- */
-const PANEL_ORDER = 20
-
 /** Required services (cordis fiber inject). */
 export const inject = ['slots', 'locale', 'remote', 'remote.teamRoles']
 
@@ -75,11 +68,13 @@ export function apply(ctx: ClientContext): void {
     locale: NS,
     inject: () => face,
   }, TeamRolesPage))
-  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-    name: 'sidebar.panellist',
+  // The fixed launcher region sits after the panel list and its More menu and
+  // before the workspace browser, so this row is visible without customizing
+  // the panel list.
+  ctx.slots.inject('sidebar.panellist.fixed', () => ctx.slots.register({
+    name: 'sidebar.panellist.fixed',
     id: PANEL_ID,
-    order: PANEL_ORDER,
-    label: () => t('title'),
     locale: NS,
+    label: () => t('title'),
   }, TeamRolesPanelIcon))
 }

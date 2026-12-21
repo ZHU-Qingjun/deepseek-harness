@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /**
- * The team-roles row inside the assembled web client: it holds the last
- * navigation place before More, selecting it renders the role panel in the main
- * column, and a profile without the plugin renders neither.
+ * The team-roles row inside the assembled web client: it takes its own
+ * navigation region after the panel list and its More menu and before the
+ * workspace browser, selecting it renders the role panel in the main column,
+ * and a profile without the plugin renders neither.
  */
 import { describe, expect } from 'vitest'
 import { fireEvent, within } from '@testing-library/react'
@@ -31,23 +32,23 @@ const ROLES = [
 ]
 
 describe('team-roles sidebar entry', () => {
-  withTeamRoles('takes the last navigation place before More and opens the role panel', async ({ remote, start }) => {
+  withTeamRoles('renders between More and the workspace section and opens the role panel', async ({ remote, start }) => {
     remote.teamRoles.list.mockResolvedValue(ok(ROLES))
     const client = await start()
     const container = client.container!
     const navigation = within(container).getByRole('navigation', { name: 'Global panels' })
-    const rows = within(navigation).getAllByRole('button')
-      .map(row => row.getAttribute('aria-label') ?? '')
-      // The unpin action shares the row's id and sits inside its entry.
-      .filter(label => !label.startsWith('Unpin '))
-    // 工作区 is the workspace browser's own section header, rendered after this
-    // navigation rather than as a row of it; the last navigation place is
-    // therefore the one immediately before More.
-    expect(rows.slice(-2)).toEqual(['Team roles', 'More'])
+    const fixed = within(container).getByRole('navigation', { name: 'Fixed panels' })
+    const row = within(fixed).getByRole('button', { name: 'Team roles' })
+    const more = within(navigation).getByRole('button', { name: 'More' })
+    // 工作区 is the workspace browser's own section header; the fixed region sits
+    // between the panel list (More included) and that section.
     const workspaceHeader = within(container).getByText('Workspaces')
-    expect(navigation.compareDocumentPosition(workspaceHeader) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(navigation).queryByRole('button', { name: 'Team roles' })).toBeNull()
+    expect(within(fixed).getAllByRole('button')).toEqual([row])
+    expect(more.compareDocumentPosition(fixed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(row.compareDocumentPosition(workspaceHeader) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-    fireEvent.click(within(navigation).getByRole('button', { name: 'Team roles' }))
+    fireEvent.click(row)
     await client.flush()
     expect(container.querySelector('[data-team-roles-page]')).toBeTruthy()
     expect(within(container).getByRole('heading', { name: 'Team roles' })).toBeTruthy()
@@ -63,6 +64,8 @@ describe('team-roles sidebar entry', () => {
     const labels = within(navigation).getAllByRole('button').map(row => row.getAttribute('aria-label'))
     expect(labels).not.toContain('Team roles')
     expect(within(navigation).getByRole('button', { name: 'More' })).toBeTruthy()
+    // The fixed region renders only while a launcher registers into it.
+    expect(within(container).queryByRole('navigation', { name: 'Fixed panels' })).toBeNull()
     expect(container.querySelector('[data-team-roles-page]')).toBeNull()
   }, COLD_BOOT_TIMEOUT_MS)
 })

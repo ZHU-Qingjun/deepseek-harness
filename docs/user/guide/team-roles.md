@@ -4,7 +4,7 @@ English | [中文](team-roles.zh.md)
 
 ## Summary
 
-A Team Lead dispatches members to four team roles: requirements, designer, developer, and tester. The **Team roles** panel in the sidebar edits what each role tells its agents and what those agents may do. Edits apply to new Sessions and new dispatches only; a member already running keeps the definition it started with. The shared-tasks section of a Session panel filters its rows by status and names each owner by role.
+A Team Lead dispatches members to four team roles: requirements, designer, developer, and tester. The **Team roles** entry in the sidebar opens the panel that edits what each role tells its agents and what those agents may do. The entry sits below the navigation rows and their More button and above the Workspaces section, and it shows while the Host serves the team-role service. Edits apply to new Sessions and new dispatches only; a member already running keeps the definition it started with. The shared-tasks section of a Session panel filters its rows by status and names each owner by role.
 
 ## Table of Contents
 
