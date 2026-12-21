@@ -187,7 +187,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'list\') async remoteExportList(): Promise<AgentPresetRoster>',
-        description: 'Read the selection roster.',
+        description: 'Read the selection roster, omitting presets another entity derives for its own execution.',
         parameters: [],
         returns: 'Current presets, each marked when it is the default.',
       },
@@ -5607,6 +5607,45 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Assemble global and scoped providers, detach tool parameters, apply canonical ordering, then run the presentation waterfall. Scoped variables shadow globals; section IDs have one effective owner. The waterfall\'s text is authoritative except that an effective complete section is restored afterwards as the sole prompt section; tool declarations stay provider-owned. Section text and lifecycle are fixed here; `systemUpdates()` compares them with committed state later.',
         parameters: [{ name: 'context', description: 'the optional scope, model step, and plugin-defined assembly fields.' }],
         returns: 'the post-waterfall presentation and the system updates for the supplied Session.',
+      },
+    ],
+  },
+  {
+    key: 'teamRoles',
+    summary: 'Durable team role registry.',
+    description: 'Durable team role registry. Startup opens the `team_roles` domain, rejects a stored record whose id contradicts its key, seeds each missing built-in role, and mounts one derived preset per record. Edits compare-and-set the record, then replace that role\'s preset inside its own serial slot.',
+    methods: [
+      {
+        signature: '@Remote(\'list\') list(): Promise<TeamRoleView[]>',
+        description: 'Every role with the state of its derived preset.',
+        parameters: [],
+        returns: 'roles in id order, each naming its preset and any activation failure.',
+      },
+      {
+        signature: '@Remote(\'update\') update(teamRole: TeamRoleId, request: TeamRoleUpdate): Promise<TeamRoleView>',
+        description: 'Replace the submitted fields of one role and remount its preset. A stale revision rejects the edit before anything is written.',
+        parameters: [{ name: 'teamRole', description: 'the role to edit.' }, { name: 'request', description: 'revision the caller read, plus the fields to replace.' }],
+        returns: 'the committed record beside its remounted preset state.',
+        throws: ['{@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` for an unknown role and `TEAM_ROLE_STALE_REVISION` for a stale precondition.'],
+      },
+      {
+        signature: '@Remote(\'reset\') reset(teamRole: TeamRoleId, request: TeamRoleReset): Promise<TeamRoleView>',
+        description: 'Restore one built-in role\'s seed content and remount its preset. A stale revision rejects the reset before anything is written.',
+        parameters: [{ name: 'teamRole', description: 'the role to restore.' }, { name: 'request', description: 'revision the caller read.' }],
+        returns: 'the restored record beside its remounted preset state.',
+        throws: ['{@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` without a built-in seed, `TEAM_ROLE_STALE_REVISION` when the precondition is stale.'],
+      },
+      {
+        signature: '@Remote(\'retryPreset\') retryPreset(teamRole: TeamRoleId): Promise<TeamRoleView | undefined>',
+        description: 'Remount one role\'s preset without changing the record, for a preset whose activation failed or whose revision was lost.',
+        parameters: [{ name: 'teamRole', description: 'the role whose preset is remounted.' }],
+        returns: 'the current role and remounted state, or undefined when the role is gone.',
+      },
+      {
+        signature: 'async ready(presetId: string): Promise<boolean>',
+        description: 'Wait for a role\'s in-flight preset remount and report whether its preset is currently usable, so a dispatcher can mount after an edit settles.',
+        parameters: [{ name: 'presetId', description: 'a derived preset id, such as `role-developer`.' }],
+        returns: 'whether that preset is mounted without an activation failure; false for any other id.',
       },
     ],
   },
@@ -11294,7 +11333,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PresetDefinition',
-    declaration: 'export interface PresetDefinition {\n    readonly id: string;\n    readonly name?: string;\n    readonly description?: string;\n    readonly order?: number;\n    readonly plugins: readonly (Omit<EntryOptions, \'id\' | \'disabled\'> & {\n        id?: string;\n        disabled?: EntryOptions[\'disabled\'] | JsExpr;\n    })[];\n}',
+    declaration: 'export interface PresetDefinition {\n    readonly id: string;\n    readonly name?: string;\n    readonly description?: string;\n    readonly order?: number;\n    readonly internal?: boolean;\n    readonly plugins: readonly (Omit<EntryOptions, \'id\' | \'disabled\'> & {\n        id?: string;\n        disabled?: EntryOptions[\'disabled\'] | JsExpr;\n    })[];\n}',
   },
   {
     name: 'PresetOption',
@@ -13421,20 +13460,56 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type TableValueOf<S extends DomainSpec, N extends keyof S[\'tables\']> = S[\'tables\'][N] extends DomainTableSpec<string, infer V> ? V : never;',
   },
   {
+    name: 'TeamRoleCapabilities',
+    declaration: 'export interface TeamRoleCapabilities {\n    readonly filesystem: TeamRoleFilesystem;\n    readonly bash: boolean;\n    readonly web: boolean;\n    readonly skills: boolean;\n    readonly model?: string;\n}',
+  },
+  {
+    name: 'TeamRoleFilesystem',
+    declaration: 'export type TeamRoleFilesystem = \'none\' | \'read\' | \'readwrite\';',
+  },
+  {
+    name: 'TeamRoleId',
+    declaration: 'export type TeamRoleId = Branded<\'TeamRoleId\'>;',
+  },
+  {
+    name: 'TeamRoleRecord',
+    declaration: 'export interface TeamRoleRecord {\n    readonly id: TeamRoleId;\n    readonly revision: number;\n    readonly name: string;\n    readonly description: string;\n    readonly instructions: string;\n    readonly capabilities: TeamRoleCapabilities;\n}',
+  },
+  {
+    name: 'TeamRoleReset',
+    declaration: 'export interface TeamRoleReset {\n    readonly expectedRevision: number;\n}',
+  },
+  {
+    name: 'TeamRoleUpdate',
+    declaration: 'export interface TeamRoleUpdate {\n    readonly expectedRevision: number;\n    readonly name?: string;\n    readonly description?: string;\n    readonly instructions?: string;\n    readonly capabilities?: TeamRoleCapabilities;\n}',
+  },
+  {
+    name: 'TeamRoleView',
+    declaration: 'export interface TeamRoleView extends TeamRoleRecord {\n    readonly presetId: string;\n    readonly broken?: string;\n}',
+  },
+  {
     name: 'TeamTaskAction',
-    declaration: 'export type TeamTaskAction = \'claim\' | \'release\' | \'edit\' | \'set_dependencies\' | \'complete\' | \'reopen\' | \'reassign\' | \'delete\';',
+    declaration: 'export type TeamTaskAction = \'claim\' | \'release\' | \'edit\' | \'set_dependencies\' | \'complete\' | \'reopen\' | \'reassign\' | \'delete\' | \'fail\' | \'retry\' | \'block\' | \'unblock\';',
+  },
+  {
+    name: 'TeamTaskBlockKind',
+    declaration: 'export type TeamTaskBlockKind = \'external\' | \'waiting-approval\' | \'waiting-input\';',
   },
   {
     name: 'TeamTaskId',
     declaration: 'export type TeamTaskId = Branded<\'TeamTaskId\'>;',
   },
   {
+    name: 'TeamTaskRequestBlockKind',
+    declaration: 'export type TeamTaskRequestBlockKind = Exclude<TeamTaskBlockKind, \'waiting-approval\'>;',
+  },
+  {
     name: 'TeamTaskStatus',
-    declaration: 'export type TeamTaskStatus = \'pending\' | \'in_progress\' | \'completed\' | \'deleted\';',
+    declaration: 'export type TeamTaskStatus = \'pending\' | \'in_progress\' | \'blocked\' | \'failed\' | \'completed\' | \'deleted\';',
   },
   {
     name: 'TeamTaskView',
-    declaration: 'export interface TeamTaskView {\n    readonly id: TeamTaskId;\n    readonly revision: number;\n    readonly subject: string;\n    readonly description: string;\n    readonly status: TeamTaskStatus;\n    readonly blockedBy: TeamTaskId[];\n    readonly writeScopes: string[];\n    readonly ownerId?: SessionId;\n    readonly ownerName?: string;\n    readonly ready: boolean;\n    readonly writeScopeWarnings: string[];\n}',
+    declaration: 'export interface TeamTaskView {\n    readonly id: TeamTaskId;\n    readonly revision: number;\n    readonly subject: string;\n    readonly description: string;\n    readonly status: TeamTaskStatus;\n    readonly blockedBy: TeamTaskId[];\n    readonly writeScopes: string[];\n    readonly ownerId?: SessionId;\n    readonly ownerName?: string;\n    readonly ownerRole?: string;\n    readonly blockedKind?: TeamTaskBlockKind;\n    readonly blockedReason?: string;\n    readonly failure?: string;\n    readonly ready: boolean;\n    readonly writeScopeWarnings: string[];\n}',
   },
   {
     name: 'TerminalBackend',
@@ -14006,7 +14081,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'UpdateTeamTaskRequest',
-    declaration: 'export interface UpdateTeamTaskRequest {\n    readonly taskId: TeamTaskId;\n    readonly expectedRevision: number;\n    readonly action: TeamTaskAction;\n    readonly subject?: string;\n    readonly description?: string;\n    readonly blockedBy?: readonly TeamTaskId[];\n    readonly writeScopes?: readonly string[];\n    readonly owner?: SessionId;\n}',
+    declaration: 'export interface UpdateTeamTaskRequest {\n    readonly taskId: TeamTaskId;\n    readonly expectedRevision: number;\n    readonly action: TeamTaskAction;\n    readonly subject?: string;\n    readonly description?: string;\n    readonly blockedBy?: readonly TeamTaskId[];\n    readonly writeScopes?: readonly string[];\n    readonly owner?: SessionId;\n    readonly reason?: string;\n    readonly blockedKind?: TeamTaskRequestBlockKind;\n}',
   },
   {
     name: 'UpstreamSkillSelection',

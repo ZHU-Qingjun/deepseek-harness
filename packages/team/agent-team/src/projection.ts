@@ -23,7 +23,7 @@ const teamTaskIdSchema = z.string().min(1).refine((value) => {
   const match = numericTaskIdPattern.exec(value)
   return match === null || Number.isSafeInteger(Number(match[1]))
 }, { message: 'numeric task id suffix must be a safe integer' }).transform(value => brandString<TeamTaskId>(value))
-const teamTaskSnapshotSchema = z.object({
+const teamTaskSnapshotV2Schema = z.object({
   id: teamTaskIdSchema,
   revision: positiveSafeInteger,
   subject: z.string(),
@@ -37,13 +37,47 @@ const teamTaskSnapshotSchema = z.object({
   message: 'task ownerName requires ownerId',
 }) as z.ZodType<TeamTaskSnapshot>
 
+/** Optional owner role and state annotations carried by a task snapshot and its client view. */
+const taskAnnotationFields = {
+  ownerRole: z.string().min(1).optional(),
+  blockedKind: z.enum(['external', 'waiting-approval', 'waiting-input']).optional(),
+  blockedReason: z.string().min(1).optional(),
+  failure: z.string().min(1).optional(),
+}
+
+const teamTaskSnapshotSchema = z.object({
+  id: teamTaskIdSchema,
+  revision: positiveSafeInteger,
+  subject: z.string(),
+  description: z.string(),
+  status: z.enum(['pending', 'in_progress', 'blocked', 'failed', 'completed', 'deleted']),
+  ownerId: sessionIdSchema.optional(),
+  ownerName: z.string().min(1).optional(),
+  ...taskAnnotationFields,
+  blockedBy: z.array(teamTaskIdSchema),
+  writeScopes: z.array(z.string()),
+}).strict().refine(task => task.ownerName === undefined || task.ownerId !== undefined, {
+  message: 'task ownerName requires ownerId',
+}).refine(task =>
+  (task.status === 'blocked') === (task.blockedKind !== undefined && task.blockedReason !== undefined), {
+  message: 'only a blocked task carries blockedKind with blockedReason',
+}).refine(task => (task.status === 'failed') === (task.failure !== undefined), {
+  message: 'only a failed task carries failure',
+}) as z.ZodType<TeamTaskSnapshot>
+
 const teamEventSelectorSchema = z.object({
   version: nonNegativeSafeInteger,
   teamId: teamIdSchema,
 }).loose()
 
-const teamTaskEventSchema = z.object({
+const teamTaskEventV2Schema = z.object({
   version: z.literal(2),
+  teamId: teamIdSchema,
+  task: teamTaskSnapshotV2Schema,
+}).strict()
+
+const teamTaskEventSchema = z.object({
+  version: z.literal(3),
   teamId: teamIdSchema,
   task: teamTaskSnapshotSchema,
 }).strict() as z.ZodType<SessionEventMap['team/task']>
@@ -110,7 +144,11 @@ function applyProjectionEvent(state: TeamProjectionState, event: SessionEvent): 
     if (state.failure !== undefined || event.type !== 'team/task') return state
     const selector = parsePersisted(event.type, teamEventSelectorSchema, event.data)
     if (selector.teamId !== state.id) return state
-    if (selector.version !== 2) {
+    if (selector.version === 2) {
+      // Version 2 predates blocked and failed tasks, so it carries no annotation to normalize.
+      return applyTask(state, parsePersisted(event.type, teamTaskEventV2Schema, event.data).task)
+    }
+    if (selector.version !== 3) {
       throw new Error(`unsupported Agent Teams event version ${String(selector.version)}`)
     }
     return applyTask(state, parsePersisted(event.type, teamTaskEventSchema, event.data).task)
@@ -154,11 +192,12 @@ const teamTaskViewSchema = z.object({
   revision: positiveSafeInteger,
   subject: z.string(),
   description: z.string(),
-  status: z.enum(['pending', 'in_progress', 'completed', 'deleted']),
+  status: z.enum(['pending', 'in_progress', 'blocked', 'failed', 'completed', 'deleted']),
   blockedBy: z.array(teamTaskIdSchema),
   writeScopes: z.array(z.string()),
   ownerId: sessionIdSchema.optional(),
   ownerName: z.string().min(1).optional(),
+  ...taskAnnotationFields,
   ready: z.boolean(),
   writeScopeWarnings: z.array(z.string()),
 }).strict() as z.ZodType<TeamTaskView>
@@ -202,11 +241,13 @@ export function teamProjectionView(state: TeamProjectionState): TeamProjection {
  * Team projection selected by the projected Session identity; the wire view
  * carries the selection and task board. Current subagents are
  * supplied separately by the existing `subagentCatalog` projection.
- * Version-7 checkpoints without owner names remain usable without backfilling.
+ * Version-8 checkpoints add blocked and failed tasks; a version-7 checkpoint
+ * mismatches and is rebuilt from the recorded events, whose version-2 task
+ * records still decode.
  */
 export const teamProjectionDefinition = {
   key: 'agentTeam',
-  stateVersion: 7,
+  stateVersion: 8,
   stateSchema: teamProjectionEntrySchema,
   init: (header, inheritedEventCount: SessionLogOffset) => emptyTeamState(header.id, inheritedEventCount),
   apply: applyProjectionEvent,

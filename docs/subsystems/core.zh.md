@@ -591,7 +591,7 @@ inspectCompositions(ctx?: Context): AgentPresetInspection[]
  */
 async list(): Promise<AgentPreset[]>
 
-/** Read the selection roster.
+/** Read the selection roster, omitting presets another entity derives for its own execution.
  * @returns Current presets, each marked when it is the default.
  */
 @Remote('list') async remoteExportList(): Promise<AgentPresetRoster>

@@ -1,0 +1,64 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/team/tool-team-roles/README.md
+/:
+  en: ebb979b12001d437
+  zh: 75c17d1b226e142c
+/deepseek-ai-dsh-tool-team-roles:
+  en: 74542a6db446ba85
+  zh: f810a59afeebb41d
+/deepseek-ai-dsh-tool-team-roles/summary:
+  en: 3d2f71536b679e6e
+  zh: c699cfe54c59c229
+/deepseek-ai-dsh-tool-team-roles/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 9f0336825ccdaacd
+/deepseek-ai-dsh-tool-team-roles/use-this-package:
+  en: 79c346d9988442e6
+  zh: ebbc1648c867ed96
+/deepseek-ai-dsh-tool-team-roles/use-this-package/list-team-roles:
+  en: 100ffd0f02ce02c0
+  zh: 1c110835c727df78
+/deepseek-ai-dsh-tool-team-roles/use-this-package/delegate-to-role:
+  en: f1832d4fcab46e9e
+  zh: 0b05760930611b9c
+/deepseek-ai-dsh-tool-team-roles/understand-the-implementation:
+  en: 42569e9ed35f8c96
+  zh: a3b16616814a3b96
+/deepseek-ai-dsh-tool-team-roles/further-exploration:
+  en: 6e64476ed31b8f11
+  zh: 6ce9de141f8d9635
+/deepseek-ai-dsh-tool-team-roles/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-tool-team-roles/model-experience/role-catalog-and-delegation-tools:
+  en: 2967d4d543f4f87a
+  zh: 1a1d490fd51eb418
+/deepseek-ai-dsh-tool-team-roles/model-experience/role-catalog-and-delegation-tools/what-the-model-sees:
+  en: d0e527a1bd374d86
+  zh: f557062e1cb39fe8
+/deepseek-ai-dsh-tool-team-roles/model-experience/role-catalog-and-delegation-tools/token-effect:
+  en: de4f3a67d9f99669
+  zh: 3e33ebfb84b24b0c
+/deepseek-ai-dsh-tool-team-roles/model-experience/role-catalog-and-delegation-tools/kv-cache-effect:
+  en: 834d14d3c926bf13
+  zh: 0509f61a7b2bff76
+/deepseek-ai-dsh-tool-team-roles/model-experience/lead-guidance-section:
+  en: 6750cca60800f504
+  zh: edff5abdb9f7399b
+/deepseek-ai-dsh-tool-team-roles/model-experience/lead-guidance-section/what-the-model-sees:
+  en: 920274f005c9c45a
+  zh: 264cef95e959862d
+/deepseek-ai-dsh-tool-team-roles/model-experience/lead-guidance-section/token-effect:
+  en: db4b343ea70981dd
+  zh: 0b66ca579668ddd7
+/deepseek-ai-dsh-tool-team-roles/model-experience/lead-guidance-section/kv-cache-effect:
+  en: 5f8380959b4aeb43
+  zh: de2d09d4d69e348f
+/deepseek-ai-dsh-tool-team-roles/known-limitations-and-deferred-work:
+  en: a0ce65c8c45bb761
+  zh: 414248f3f3299530
+/deepseek-ai-dsh-tool-team-roles/known-limitations-and-deferred-work/dev-note:
+  en: c77c711e3cae9305
+  zh: 29694e862cb3ebf8

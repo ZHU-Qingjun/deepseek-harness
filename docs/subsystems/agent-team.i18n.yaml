@@ -12,8 +12,23 @@
   en: e50b723dfffd6758
   zh: 6e4d5891b5d913fc
 /agent-teams/shared-task-dag:
-  en: c70f0fd199fc7db5
-  zh: c6b77cb5a5cfd1c2
+  en: fd5bd5e0a6296e26
+  zh: a5d19d6ad2008d8f
+/agent-teams/task-status-transitions:
+  en: d13b0b34a99cd306
+  zh: 14b82dc6e6d99604
+/agent-teams/approval-waits:
+  en: 317329f305a569ec
+  zh: b3bde10c7191203e
+/agent-teams/roles:
+  en: a900b9e1bc11d729
+  zh: 9cf19ff0b6caeacc
+/agent-teams/role-delegation:
+  en: 10a1039cd4e050dc
+  zh: a58c9e9cf48f9c9e
+/agent-teams/format-generations:
+  en: aac24ebd0507c452
+  zh: 5f71980e658c5f91
 /agent-teams/web-projection:
   en: a96202e31383a906
   zh: 16f1474b7509332b

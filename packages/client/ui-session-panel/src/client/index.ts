@@ -44,7 +44,8 @@ export type {
   SessionPanelActivityItemStatusOwnerProps, SessionPanelPresentation, SessionPanelSectionOwnerProps,
 } from './slots.ts'
 export type {
-  SessionPanelActivities, SessionPanelActivity, SessionPanelActivityItem, SessionPanelActivityItemAction,
+  SessionPanelActivities, SessionPanelActivity, SessionPanelActivityFilter, SessionPanelActivityFilterOption,
+  SessionPanelActivityItem, SessionPanelActivityItemAction,
   SessionPanelActivityItemDetails, SessionPanelActivityItemStatus, SessionPanelActivityItemUsage,
 } from './activities.ts'
 
@@ -116,7 +117,10 @@ export function apply(ctx: ClientContext): void {
       'conversation.session.panel.activity.item.actions': { kind: 'keyed', scope: 'session', inline: true },
     },
     inject: (): SessionPanelInjected => ({
-      hooks: { visibility: state.visibility, sections, probes: state.probes, activityItems: activities.items },
+      hooks: {
+        visibility: state.visibility, sections, probes: state.probes, activityItems: activities.items,
+        activities: activities.registeredActivities,
+      },
       watchActivityItems: sessionId => activities.hold(sessionId),
       createProbeRef: (sessionId, probe) => state.createProbeRef(sessionId, probe),
       closeOverlay: (sessionId) => { state.closeOverlay(sessionId) },

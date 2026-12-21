@@ -7,6 +7,12 @@ export interface PresetDefinition {
   readonly name?: string
   readonly description?: string
   readonly order?: number
+  /**
+   * Whether another durable entity derives this preset for its own execution,
+   * so a person never selects it for a Session. The session roster omits
+   * internal presets; resolving and reading their composition still works.
+   */
+  readonly internal?: boolean
   readonly plugins: readonly (Omit<EntryOptions, 'id' | 'disabled'> & { id?: string; disabled?: EntryOptions['disabled'] | JsExpr })[]
 }
 

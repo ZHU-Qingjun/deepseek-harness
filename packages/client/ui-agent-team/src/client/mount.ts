@@ -2,6 +2,7 @@
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
+import type { TeamProjection } from '@deepseek-ai/dsh-agent-team/client'
 import type { SessionPanelActivityItem } from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
@@ -13,7 +14,9 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { TeamDisableConfirmation, type TeamDisableConfirmationInjected, type TeamDisableRequest } from './TeamDisableConfirmation.tsx'
 import { TeamModePane, TeamModeToggle, type TeamModePaneInjected } from './TeamModeToggle.tsx'
 import { TeamModelIcon } from './TeamModelIcon.tsx'
-import { teamActivities, TeamTaskContent } from './TeamBoard.tsx'
+import {
+  matchesTaskFilter, teamActivities, teamTaskFilterOptions, TEAM_TASK_FILTERS, TeamTaskContent, type TeamTaskFilter,
+} from './TeamBoard.tsx'
 import { TeamCommandRow } from './TeamCommandRow.tsx'
 import { en, ja, es, fr, de, ru, pt, NS, zh, type TeamKey } from './locales.ts'
 
@@ -28,13 +31,38 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 export const inject = ['slots', 'locale']
 
 /**
+ * Whether an option id names one of the shared-tasks filters.
+ * @param id - option id read from the section's filter control.
+ * @returns whether the id is a known filter choice.
+ */
+function isTeamTaskFilter(id: string): id is TeamTaskFilter {
+  return id === 'all' || (TEAM_TASK_FILTERS as readonly string[]).includes(id)
+}
+
+/**
  * Register the task-board dictionaries, team-mode controls, the shared-tasks
- * activity source, and its keyed expanded content slot.
+ * activity source with its status filter, and its keyed expanded content slot.
  * @param ctx - Client Context carrying the injected locale and slot services.
  */
 export function registerAgentTeamUi(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'client-ui-agent-team: dictionaries')
   const t = ctx.locale.bind(NS)
+  // Role names of task owners, kept current with the connection: edits apply to presets mounted afterwards.
+  const roleNames = createSnapshotStore<ReadonlyMap<string, string>>(new Map())
+  // Status filter per Session, owned here so it survives the panel closing and reopening.
+  const taskFilters = new Map<string, TeamTaskFilter>()
+  const filterOf = (sessionId: SessionId): TeamTaskFilter => taskFilters.get(String(sessionId)) ?? 'all'
+  ctx.inject(['remote', 'remote.teamRoles'], (scope) => {
+    const refresh = async (): Promise<void> => {
+      const response = await scope.remote.teamRoles.list()
+      if (!response.ok) return
+      roleNames.set(new Map(response.value.map(role => [role.presetId, role.name])))
+    }
+    scope.effect(() => {
+      void refresh()
+      return scope.on('connection/reset', () => { void refresh() })
+    }, 'client-ui-agent-team: role names')
+  })
   ctx.slots.inject('conversation.chat.commandview', () => ctx.slots.register({
     name: 'conversation.chat.commandview', key: 'team', locale: NS,
   }, TeamCommandRow))
@@ -80,23 +108,41 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
       order: 250,
       showOnIsland: false,
       title: () => t('tasks'),
+      filter: sessionId => ({
+        label: t('filter.label'),
+        options: teamTaskFilterOptions(t),
+        selected: filterOf(sessionId),
+        onChange: (optionId) => {
+          if (!isTeamTaskFilter(optionId)) return
+          taskFilters.set(String(sessionId), optionId)
+        },
+        matches: (item) => {
+          const selected = filterOf(sessionId)
+          if (selected === 'all') return true
+          const team = scope.sessions.list.getSnapshot().projectionsBySession[sessionId]?.values.agentTeam
+          return matchesTaskFilter(team?.tasks.find(task => task.id === item.id)?.status, selected)
+        },
+      }),
       observe: (sessionId) => {
-        let cachedTeam: ReturnType<typeof scope.sessions.list.getSnapshot>['projectionsBySession'][SessionId]['values']['agentTeam']
+        let cachedTeam: TeamProjection | undefined
+        let cachedRoles: ReadonlyMap<string, string> | undefined
         let cachedRevision = -1
         let cached: readonly SessionPanelActivityItem[] = []
         return {
           getSnapshot: () => {
             const team = scope.sessions.list.getSnapshot().projectionsBySession[sessionId]?.values.agentTeam
+            const roles = roleNames.getSnapshot()
             const revision = ctx.locale.getSnapshot().revision
-            if (team !== cachedTeam || revision !== cachedRevision) {
+            if (team !== cachedTeam || roles !== cachedRoles || revision !== cachedRevision) {
               cachedTeam = team
+              cachedRoles = roles
               cachedRevision = revision
-              cached = teamActivities(team, t)
+              cached = teamActivities(team, t, { roleName: presetId => roles.get(presetId) })
             }
             return cached
           },
           subscribe: (listener) => {
-            const offs = [scope.sessions.list.subscribe(listener), ctx.locale.subscribe(listener)]
+            const offs = [scope.sessions.list.subscribe(listener), roleNames.subscribe(listener), ctx.locale.subscribe(listener)]
             return () => {
               for (const off of offs) off()
             }
@@ -109,5 +155,6 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     name: 'conversation.session.panel.activity.item.content',
     key: 'shared-tasks',
     locale: NS,
+    inject: () => ({ hooks: { roleNames } }),
   }, TeamTaskContent))
 }

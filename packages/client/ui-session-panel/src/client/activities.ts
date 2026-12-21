@@ -61,6 +61,40 @@ export interface SessionPanelActivityItemDetails {
   readonly usage?: SessionPanelActivityItemUsage | undefined
 }
 
+/** One choice an activity's item filter offers in its section title row. */
+export interface SessionPanelActivityFilterOption {
+  /** Value the activity receives back through {@link SessionPanelActivityFilter.onChange}. */
+  readonly id: string
+  /** Localized choice text. */
+  readonly label: string
+}
+
+/**
+ * Item filter an activity offers in its section title row. The activity owns
+ * the selection: it reports the option in effect and stores what `onChange`
+ * receives, so the choice survives the panel closing and reopening. The panel
+ * renders the control and lists only the items {@link matches} accepts.
+ */
+export interface SessionPanelActivityFilter {
+  /** Localized accessible name of the control. */
+  readonly label: string
+  /** Choices in display order. */
+  readonly options: readonly SessionPanelActivityFilterOption[]
+  /** Id of the option in effect. */
+  readonly selected: string
+  /**
+   * Record the option the reader chose and repaint every control reading it.
+   * @param optionId - `id` of the chosen option.
+   */
+  readonly onChange: (optionId: string) => void
+  /**
+   * Whether one of the activity's items is listed under the option in effect.
+   * @param item - one item the activity reports for this Session.
+   * @returns whether the panel lists that item.
+   */
+  readonly matches: (item: SessionPanelActivityItem) => boolean
+}
+
 /** One item of a Session's activity, such as one background job or one subagent. */
 export interface SessionPanelActivityItem {
   /** Identity within its activity, the same for as long as the activity lists the item. */
@@ -159,6 +193,13 @@ export interface SessionPanelActivity {
    * @returns an observable snapshot carrying the Session's complete current list of activity items.
    */
   readonly observe: (sessionId: SessionId) => ObservableSnapshot<readonly SessionPanelActivityItem[]>
+  /**
+   * Return the item filter one Session's section shows, or undefined for a
+   * section without one. The panel reads it on every repaint of its title row.
+   * @param sessionId - Session whose activity section renders.
+   * @returns the filter in effect for that Session.
+   */
+  readonly filter?: ((sessionId: SessionId) => SessionPanelActivityFilter | undefined) | undefined
 }
 
 /** The `sessionPanelActivities` service: where plugins report the activities of Sessions. */

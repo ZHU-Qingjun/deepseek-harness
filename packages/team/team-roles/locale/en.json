@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Team roles",
+    "description": "Define the durable roles that derived agent presets run under."
+  }
+}

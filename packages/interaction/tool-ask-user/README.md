@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`ask_user_question` asks the user for confirmation, a choice, or missing information. It waits for an answer by default. With `mode: timed`, a deadline can release the model to continue independent work while the question stays answerable; `timeout: -1` waits indefinitely. A live child agent cannot call the tool. Callers provide the answer UI.
+`ask_user_question` asks the user for confirmation, a choice, or missing information. It waits for an answer by default. With `mode: timed`, a deadline can release the model to continue independent work while the question stays answerable; `timeout: -1` waits indefinitely. A delegated agent cannot call the tool: the default `rootOnly` refuses it and points it at the Team waiting-input loop. Callers provide the answer UI.
 
 ## Table of Contents
 
@@ -35,9 +35,12 @@ Shipped presets use blocking mode. To enable timed mode, set `mode: timed` on th
   config:
     mode: timed
     timeout: 120
+    rootOnly: true
 ```
 
 This is a plugin row, not a top-level `--patch` entry. In the Web profile, change the `preset-standard` plugin list or use the Agent Preset editor. `mode: legacy` or omitted config keeps the blocking schema. The row's `timeout` applies to each timed call by default; `-1` waits indefinitely unless the model supplies a positive timeout. A model-supplied `-1` applies only to that call, including all its questions.
+
+`rootOnly` defaults to true and fails a caller whose Session has subagent origin before the question reaches `ctx.userQuestions`; the failure tells the agent to return the question to its Lead, which asks the user and unblocks the shared task. Set `rootOnly: false` to keep the previous behavior: the tool passes the call through, and `ctx.userQuestions` still rejects a live child with `DELEGATED_CALLER`.
 
 ### When to call the tool
 
@@ -71,7 +74,7 @@ For a finite timed call, `{ "pending": true, "callId": "…" }` means the foregr
 
 ### When the call fails
 
-Legacy and `timeout: -1` calls wait for an answer or cancellation; without an accepting answerer, they return an error. A finite timed call without an answerer returns pending at its deadline. Cancellation and a caller that is not the exact live runtime root also return errors. A timed call rejects an out-of-range `timeout` and a repeated question id with `ToolArgsError` `INVALID_ARGS`, and a missing calling agent with `ToolContextUnavailableError`. A live child agent is rejected with `DELEGATED_CALLER` and must include the unresolved decision in its final result.
+Legacy and `timeout: -1` calls wait for an answer or cancellation; without an accepting answerer, they return an error. A finite timed call without an answerer returns pending at its deadline. Cancellation and a caller that is not the exact live runtime root also return errors. A timed call rejects an out-of-range `timeout` and a repeated question id with `ToolArgsError` `INVALID_ARGS`, and a missing calling agent with `ToolContextUnavailableError`. With the default `rootOnly: true`, a caller with subagent origin is rejected with `ToolContextUnavailableError` before any question is asked; the message tells it to include the unresolved question in its result so its Lead can ask the user and then unblock and answer the shared task. With `rootOnly: false`, the question reaches `ctx.userQuestions`, which rejects a live child with `DELEGATED_CALLER` as before.
 
 -----
 
@@ -154,7 +157,7 @@ These limits define when the tool is a poor fit. They are current package constr
 
 - **The legacy tool never reports pending** — it returns an answer or an error. Native legacy calls do not enter the `userQuestions` projection, and interrupted calls cannot take late answers.
 - **An interrupted PTC wait may lose its question** — if the `run_code` process ends before an `ask_user_question` sub-call records its `tool/ptc-dispatch` result, the projection cannot reconstruct that sub-call for a late answer.
-- **Runtime-owned subagents cannot ask the user** — `ask_user_question` rejects a live child owned by another agent with `DELEGATED_CALLER`; the child must include the unresolved question or decision in its final result. Durable lineage does not decide this boundary, so a lineage-bearing session resumed as a runtime root may ask normally.
+- **Runtime-owned subagents cannot ask the user** — with the default `rootOnly: true`, `ask_user_question` fails a caller with subagent origin and points it at the Team waiting-input loop; with `rootOnly: false`, `ctx.userQuestions` still rejects a live child owned by another agent with `DELEGATED_CALLER`. Either way the child must include the unresolved question or decision in its final result. Durable lineage does not decide this boundary, so a lineage-bearing session resumed as a runtime root may ask normally.
 - **Native answers render as JSON text** — the canonical value remains structured, but the model-facing result uses compact JSON rather than a richer content-block vocabulary.
 
 <a id="dev-note"></a>

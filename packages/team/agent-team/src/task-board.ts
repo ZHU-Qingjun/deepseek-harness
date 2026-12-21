@@ -3,6 +3,7 @@
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session'
+import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import type {} from '@deepseek-ai/dsh-subagent'
 import { TeamError } from './error.ts'
 import type { TeamJournal } from './journal.ts'
@@ -16,6 +17,7 @@ import type {
   TeamTaskSnapshot,
   TeamTaskView,
   UpdateTeamTaskRequest,
+  UpdateWaitTaskRequest,
 } from './types.ts'
 import { projectTaskView, taskReady } from './task-view.ts'
 import { requiredText, writeScope } from './validation.ts'
@@ -140,6 +142,43 @@ export class TeamTaskBoard {
       }
       let next: TeamTaskSnapshot
       switch (request.action) {
+        case 'fail':
+          authorizeOwner()
+          if (current.status !== 'in_progress') {
+            throw new TeamError('only an in-progress task can fail', 'TEAM_TASK_INVALID_TRANSITION')
+          }
+          next = {
+            ...this.withoutAnnotations(current),
+            status: 'failed',
+            failure: requiredText(request.reason ?? '', 'reason', 2_048),
+          }
+          break
+        case 'retry':
+          if (!lead) throw new TeamError('only the Team Lead can retry a failed task', 'TEAM_LEAD_REQUIRED')
+          if (current.status !== 'failed') {
+            throw new TeamError('only a failed task can be retried', 'TEAM_TASK_INVALID_TRANSITION')
+          }
+          next = this.withoutOwner({ ...this.withoutAnnotations(current), status: 'pending' })
+          break
+        case 'block':
+          authorizeOwner()
+          if (current.status !== 'pending' && current.status !== 'in_progress') {
+            throw new TeamError('only a pending or in-progress task can be blocked', 'TEAM_TASK_INVALID_TRANSITION')
+          }
+          next = {
+            ...this.withoutAnnotations(current),
+            status: 'blocked',
+            blockedKind: request.blockedKind ?? 'external',
+            blockedReason: requiredText(request.reason ?? '', 'reason', 2_048),
+          }
+          break
+        case 'unblock':
+          authorizeOwner()
+          if (current.status !== 'blocked') {
+            throw new TeamError('only a blocked task can be unblocked', 'TEAM_TASK_INVALID_TRANSITION')
+          }
+          next = { ...this.withoutAnnotations(current), status: 'in_progress' }
+          break
         case 'claim': {
           if (current.ownerId !== undefined && current.ownerId !== caller.id) {
             throw new TeamError(`team task "${current.id}" is owned by another member`, 'TEAM_TASK_ALREADY_CLAIMED')
@@ -151,14 +190,16 @@ export class TeamTaskBoard {
             throw new TeamError(`team task "${current.id}" has unfinished dependencies; complete them before claiming`, 'TEAM_TASK_BLOCKED')
           }
           const name = this.ctx.subagents.namesOf(caller).self
-          next = { ...this.withoutOwner(current), status: 'in_progress', ownerId: caller.id,
-            ...name === caller.id ? {} : { ownerName: name } }
+          const role = this.ownerRole(caller.id)
+          next = { ...this.withoutOwner(this.withoutAnnotations(current)), status: 'in_progress', ownerId: caller.id,
+            ...name === caller.id ? {} : { ownerName: name },
+            ...role === undefined ? {} : { ownerRole: role } }
           break
         }
         case 'release':
           authorizeOwner()
           if (current.status !== 'in_progress') throw new TeamError('only an in-progress task can be released', 'TEAM_TASK_INVALID_TRANSITION')
-          next = this.withoutOwner({ ...current, status: 'pending' })
+          next = this.withoutOwner({ ...this.withoutAnnotations(current), status: 'pending' })
           break
         case 'edit':
           authorizeOwner()
@@ -182,12 +223,12 @@ export class TeamTaskBoard {
         case 'complete':
           authorizeOwner()
           if (current.status !== 'in_progress') throw new TeamError('only an in-progress task can complete', 'TEAM_TASK_INVALID_TRANSITION')
-          next = { ...current, status: 'completed' }
+          next = { ...this.withoutAnnotations(current), status: 'completed' }
           break
         case 'reopen':
           authorizeOwner()
           if (current.status !== 'completed') throw new TeamError('only a completed task can reopen', 'TEAM_TASK_INVALID_TRANSITION')
-          next = this.withoutOwner({ ...current, status: 'pending' })
+          next = this.withoutOwner({ ...this.withoutAnnotations(current), status: 'pending' })
           break
         case 'reassign': {
           if (!lead) throw new TeamError('only the Team Lead can reassign tasks', 'TEAM_LEAD_REQUIRED')
@@ -198,11 +239,15 @@ export class TeamTaskBoard {
             )
           }
           if (request.owner === undefined) {
-            next = this.withoutOwner({ ...current, status: 'pending' })
+            next = this.withoutOwner({ ...this.withoutAnnotations(current), status: 'pending' })
             break
           }
           if (!taskReady(state, current)) throw new TeamError(`team task "${current.id}" is blocked`, 'TEAM_TASK_BLOCKED')
-          next = { ...this.withoutOwner(current), status: 'in_progress', ...await this.resolveAssignee(root, request.owner, signal) }
+          next = {
+            ...this.withoutOwner(this.withoutAnnotations(current)),
+            status: 'in_progress',
+            ...await this.resolveAssignee(root, request.owner, signal),
+          }
           break
         }
         case 'delete': {
@@ -212,33 +257,113 @@ export class TeamTaskBoard {
           if (dependent !== undefined) {
             throw new TeamError(`team task "${current.id}" still blocks "${dependent.id}"`, 'TEAM_TASK_HAS_DEPENDENTS')
           }
-          next = { ...current, status: 'deleted' }
+          next = { ...this.withoutAnnotations(current), status: 'deleted' }
           break
         }
         /* v8 ignore next 2 -- TeamTaskAction is closed and every member is handled above. */
         default:
           throw new TeamError(`unsupported task action ${String(request.action)}`, 'TEAM_INVALID_ARGUMENT')
       }
-      const task: TeamTaskSnapshot = {
-        ...next,
-        revision: current.revision + 1,
-      }
-      this.assertTaskGraph(state, task)
-      signal?.throwIfAborted()
-      // Queueing and assignee discovery may outlive the caller.
-      this.ctx.subagents.rootOf(caller)
-      await this.journal.appendAndFlush(root, task)
-      return projectTaskView(state, task)
+      return await this.commit(caller, root, state, current, next, signal)
     })
   }
 
+  /**
+   * Record or clear the system wait that suspends one owned task while its
+   * owner awaits an approval or a user answer. This transition has no
+   * model-facing action: only the waiting owner may set `waiting-approval`, and
+   * only for the task it currently works on.
+   * @param caller - exact waiting Agent, which must own the task.
+   * @param root - live subagent tree root owning the board.
+   * @param request - task identity, expected revision, wait transition, and reason.
+   * @param signal - cancellation before append; omitted means no cancellation.
+   * @returns the committed view, or undefined when the task does not qualify for that transition.
+   * @throws TEAM_TASK_STALE_REVISION when another revision committed first; the caller retries or gives up.
+   */
+  async waitTransition(
+    caller: Agent,
+    root: Agent,
+    request: UpdateWaitTaskRequest,
+    signal?: AbortSignal,
+  ): Promise<TeamTaskView | undefined> {
+    return await this.journal.transact(root.id, async () => {
+      signal?.throwIfAborted()
+      const state = this.state(root)
+      const current = state.tasks.find(task => task.id === request.taskId)
+      if (current === undefined || current.status === 'deleted') return undefined
+      if (current.revision !== request.expectedRevision) {
+        throw new TeamError(
+          `stale team task "${current.id}" revision ${request.expectedRevision}; current revision is ${current.revision}`,
+          'TEAM_TASK_STALE_REVISION',
+        )
+      }
+      if (current.ownerId !== caller.id) return undefined
+      let next: TeamTaskSnapshot
+      if (request.action === 'wait-block') {
+        if (current.status !== 'in_progress') return undefined
+        next = {
+          ...this.withoutAnnotations(current),
+          status: 'blocked',
+          blockedKind: 'waiting-approval',
+          blockedReason: requiredText(request.reason, 'reason', 2_048),
+        }
+      } else {
+        if (current.status !== 'blocked' || current.blockedKind !== 'waiting-approval') return undefined
+        next = { ...this.withoutAnnotations(current), status: 'in_progress' }
+      }
+      return await this.commit(caller, root, state, current, next, signal)
+    })
+  }
+
+  /** Stamp, validate, persist, and project one candidate revision. */
+  private async commit(
+    caller: Agent,
+    root: Agent,
+    state: TeamState,
+    current: TeamTaskSnapshot,
+    next: TeamTaskSnapshot,
+    signal?: AbortSignal,
+  ): Promise<TeamTaskView> {
+    const task: TeamTaskSnapshot = { ...next, revision: current.revision + 1 }
+    this.assertTaskGraph(state, task)
+    signal?.throwIfAborted()
+    // Queueing and assignee discovery may outlive the caller.
+    this.ctx.subagents.rootOf(caller)
+    await this.journal.appendAndFlush(root, task)
+    return projectTaskView(state, task)
+  }
+
   /** Resolve a task owner through the same durable tree used by Agent discovery. */
-  private async resolveAssignee(root: Agent, target: SessionId, signal?: AbortSignal): Promise<{ ownerId: SessionId; ownerName?: string }> {
-    if (target === root.id) return { ownerId: target, ownerName: this.ctx.subagents.namesOf(root).self }
+  private async resolveAssignee(
+    root: Agent,
+    target: SessionId,
+    signal?: AbortSignal,
+  ): Promise<{ ownerId: SessionId; ownerName?: string; ownerRole?: string }> {
+    const role = this.ownerRole(target)
+    if (target === root.id) {
+      return { ownerId: target, ownerName: this.ctx.subagents.namesOf(root).self, ...role === undefined ? {} : { ownerRole: role } }
+    }
     const descendants = await this.ctx.subagents.listDescendants(root.id, signal)
     const member = descendants.find(entry => entry.kind !== 'diagnostic' && entry.mode === 'continuable' && entry.id === target)
-    if (member !== undefined) return { ownerId: target, ...member.path === undefined ? {} : { ownerName: member.path } }
+    if (member !== undefined) {
+      return {
+        ownerId: target,
+        ...member.path === undefined ? {} : { ownerName: member.path },
+        ...role === undefined ? {} : { ownerRole: role },
+      }
+    }
     throw new TeamError(`agent "${target}" is not a continuable descendant of this task board's root`, 'TEAM_MEMBER_NOT_FOUND')
+  }
+
+  /**
+   * Composed Agent preset of one owner at assignment time. A Team without the
+   * preset registry, or an owner that is no longer live, records no role.
+   * @param id - owner Session identity.
+   * @returns the composed preset id when it is observable.
+   */
+  private ownerRole(id: SessionId): string | undefined {
+    const agent = this.ctx.agents.get(id)
+    return agent === undefined ? undefined : this.ctx.get('agentPresets')?.composedPreset(agent.ctx)
   }
 
   /** Validate and de-duplicate dependency ids against the current task graph. */
@@ -280,7 +405,13 @@ export class TeamTaskBoard {
 
   /** Remove both optional owner fields under exactOptionalPropertyTypes. */
   private withoutOwner(task: TeamTaskSnapshot): TeamTaskSnapshot {
-    const { ownerId: _ownerId, ownerName: _ownerName, ...without } = task
+    const { ownerId: _ownerId, ownerName: _ownerName, ownerRole: _ownerRole, ...without } = task
     return without
+  }
+
+  /** Remove the blocked and failure annotations that only their own states may carry. */
+  private withoutAnnotations(task: TeamTaskSnapshot): TeamTaskSnapshot {
+    const { blockedKind: _kind, blockedReason: _reason, failure: _failure, ...annotated } = task
+    return annotated
   }
 }

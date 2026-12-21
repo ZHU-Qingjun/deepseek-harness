@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for team-roles.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/user/guide/team-roles.md
+/manage-team-roles-and-task-status:
+  en: b4dfc1b325bbc51b
+  zh: b6e6821a0d3f1f4c
+/manage-team-roles-and-task-status/summary:
+  en: fe14764456cd954f
+  zh: 5951ddacea09bcda
+/manage-team-roles-and-task-status/table-of-contents:
+  en: 3f8dbdda4c9eafdf
+  zh: c14b41dd05312e48
+/manage-team-roles-and-task-status/edit-a-team-role:
+  en: 459369c723e64ecd
+  zh: 148b0e5489f73e60
+/manage-team-roles-and-task-status/restore-repair-and-reload-a-role:
+  en: ed30bdf3c0485541
+  zh: a5584204b8805638
+/manage-team-roles-and-task-status/filter-the-shared-tasks:
+  en: 29840066229e8fcb
+  zh: 0bc9314ece771cb0
+/manage-team-roles-and-task-status/read-a-task-s-status:
+  en: 74865a20b4cb96dd
+  zh: 5a024a575a1155bf
+/manage-team-roles-and-task-status/further-exploration:
+  en: 24f3083096f9ddc0
+  zh: 7e10c7035ccfe7a0

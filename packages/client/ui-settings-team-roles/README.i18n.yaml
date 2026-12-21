@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-settings-team-roles/README.md
+/:
+  en: 3b4c1784ca6b3ba7
+  zh: 6de4cdea27cee1c1
+/deepseek-ai-dsh-client-ui-settings-team-roles:
+  en: 7ee088624ab7d7a4
+  zh: 7b9ae92c545c1e94
+/deepseek-ai-dsh-client-ui-settings-team-roles/summary:
+  en: af83412b98129ab5
+  zh: f51ef2f680361e0a
+/deepseek-ai-dsh-client-ui-settings-team-roles/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-client-ui-settings-team-roles/use-this-package:
+  en: b3defb131116fb46
+  zh: 82cbb877248cef76
+/deepseek-ai-dsh-client-ui-settings-team-roles/understand-the-implementation:
+  en: d94628f79f703213
+  zh: 2024e50cb124c89d
+/deepseek-ai-dsh-client-ui-settings-team-roles/further-exploration:
+  en: c296f67b7132529d
+  zh: 19aab1f8508f2298
+/deepseek-ai-dsh-client-ui-settings-team-roles/model-experience:
+  en: 543cdcac2b30096a
+  zh: e200ab87deb554ac
+/deepseek-ai-dsh-client-ui-settings-team-roles/model-experience/kv-cache-effect:
+  en: c4f177a121c6778a
+  zh: 4e005a577c93c378
+/deepseek-ai-dsh-client-ui-settings-team-roles/known-limitations-and-deferred-work:
+  en: b75f7d07e930c4ed
+  zh: f01b68b95a549f0c
+/deepseek-ai-dsh-client-ui-settings-team-roles/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea

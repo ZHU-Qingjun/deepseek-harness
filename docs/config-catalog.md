@@ -187,6 +187,12 @@ export interface Config {
   readonly defaultEnabled?: boolean
   /** Maximum non-deleted tasks retained by one Team. */
   readonly maxTasks?: number
+  /**
+   * Mark the owner's in-progress task blocked while that Agent waits for an
+   * approval or a user answer, and restore it when the wait settles; defaults
+   * to false, which writes nothing.
+   */
+  readonly autoBlockOnApproval?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-agent-team -->
@@ -5635,6 +5641,12 @@ export interface Config {
   mode?: 'legacy' | 'timed'
   /** Foreground wait before automatic continuation. Defaults to 120 seconds. */
   timeout?: number
+  /**
+   * Refuse calls from a delegated agent and point it at the waiting-input
+   * loop; defaults to true. Set false to leave admission to
+   * `ctx.userQuestions`, which still rejects a subagent caller.
+   */
+  rootOnly?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-ask-user -->
@@ -6108,6 +6120,23 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-subagent-control -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-team-roles -->
+<a id="deepseek-aidsh-tool-team-roles"></a>
+
+## `@deepseek-ai/dsh-tool-team-roles`
+
+- `inject`: `agentTeams` · `agents` · `subagents` · `systemPrompt` · `teamRoles` · `tools`
+- `source`: [`packages/team/tool-team-roles/src/index.ts`](../packages/team/tool-team-roles/src/index.ts)
+
+```ts config-catalog
+/** Deployment choices for role delegation. */
+export interface Config {
+  /** `ctx.subagents` provider that starts role agents; defaults to `spawn`. */
+  provider?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-team-roles -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-terminal -->
 <a id="deepseek-aidsh-tool-terminal"></a>
@@ -6716,6 +6745,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-storage` | — | [`packages/storage/storage/src/index.ts`](../packages/storage/storage/src/index.ts) |
 | `@deepseek-ai/dsh-subprocess-local` | — | [`packages/subprocess/subprocess-local/src/index.ts`](../packages/subprocess/subprocess-local/src/index.ts) |
 | `@deepseek-ai/dsh-subprocess-ssh` | `ssh` | [`packages/ssh/subprocess-ssh/src/index.ts`](../packages/ssh/subprocess-ssh/src/index.ts) |
+| `@deepseek-ai/dsh-team-roles` | `storageDomain` · `agentPresets` · `systemPrompt` | [`packages/team/team-roles/src/index.ts`](../packages/team/team-roles/src/index.ts) |
 | `@deepseek-ai/dsh-terminal` | — | [`packages/terminal/terminal/src/index.ts`](../packages/terminal/terminal/src/index.ts) |
 | `@deepseek-ai/dsh-tool-call-timeout-policy` | `tools` | [`packages/guard/timeout-policy/src/index.ts`](../packages/guard/timeout-policy/src/index.ts) |
 | `@deepseek-ai/dsh-tool-cordis` | `tools` · `cordisInspect` | [`packages/extensions/tool-cordis/src/index.ts`](../packages/extensions/tool-cordis/src/index.ts) |

@@ -31,6 +31,8 @@ The Team Lead and all teammates share the same working directory and filesystem.
 
 Use the names returned by subagent, subagent_fork, or list_agents as owner when assigning or filtering shared tasks. The root can reassign tasks to itself or any continuable descendant; other agents claim ready tasks themselves. Shared-task workflow is list, get, claim with the current revision, perform the work, then complete. Task readiness never starts an owner. The root agent must wait for required teammates before giving the final answer.
 
+Block a task with a reason when it cannot proceed, and unblock it when the obstacle clears. Fail a task whose attempt went wrong; only the Lead retries a failed task, which returns it to pending. Only completed tasks satisfy dependencies.
+
 Task changes do not end wait_agent calls, add inbox messages, or start idle agents. Use send_message when another agent needs to act on a task.`
 
 /** One shared task, matching the public `TeamTaskView`. */
@@ -42,8 +44,12 @@ const TASK_VIEW_SCHEMA = {
     revision: { type: 'integer', required: true },
     subject: { type: 'string', required: true },
     description: { type: 'string', required: true },
-    status: { type: 'string', required: true, enum: ['pending', 'in_progress', 'completed', 'deleted'] },
+    status: { type: 'string', required: true, enum: ['pending', 'in_progress', 'blocked', 'failed', 'completed', 'deleted'] },
     owner: { type: 'string' },
+    ownerRole: { type: 'string' },
+    blockedKind: { type: 'string', enum: ['external', 'waiting-approval', 'waiting-input'] },
+    blockedReason: { type: 'string' },
+    failure: { type: 'string' },
     blockedBy: { type: 'array', required: true, items: { type: 'string' } },
     writeScopes: { type: 'array', required: true, items: { type: 'string' } },
     ready: { type: 'boolean', required: true },
@@ -167,7 +173,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     parameters: {
       status: {
         type: 'string',
-        enum: ['pending', 'in_progress', 'completed'],
+        enum: ['pending', 'in_progress', 'blocked', 'failed', 'completed'],
         description: 'Optional exact status filter.',
       },
       owner: { type: 'string', description: 'Optional owner agent name filter; cannot be combined with unowned.' },
@@ -229,8 +235,14 @@ export function apply(ctx: Context, config: Config = {}): void {
       action: {
         type: 'string',
         required: true,
-        enum: ['claim', 'release', 'edit', 'set_dependencies', 'complete', 'reopen', 'reassign', 'delete'],
-        description: 'Task transition to apply.',
+        enum: ['claim', 'release', 'edit', 'set_dependencies', 'complete', 'reopen', 'reassign', 'delete', 'fail', 'retry', 'block', 'unblock'],
+        description: 'Task transition to apply. fail suspends an in-progress task, block parks a pending or in-progress task, unblock resumes a blocked task in progress, and only the Lead retries a failed task to pending.',
+      },
+      reason: { type: 'string', description: 'Why the task is blocked or failed; required by block and fail.' },
+      blocked_kind: {
+        type: 'string',
+        enum: ['external', 'waiting-input'],
+        description: 'Reason class for block. Defaults to external; use waiting-input when the task waits for a person to answer.',
       },
       subject: { type: 'string', description: 'Replacement title for edit.' },
       description: { type: 'string', description: 'Replacement details for edit.' },
@@ -250,6 +262,8 @@ export function apply(ctx: Context, config: Config = {}): void {
         ...args.description === undefined ? {} : { description: args.description },
         ...args.blocked_by === undefined ? {} : { blockedBy: args.blocked_by.map(brandString<TeamTaskId>) },
         ...args.write_scopes === undefined ? {} : { writeScopes: args.write_scopes },
+        ...args.reason === undefined ? {} : { reason: args.reason },
+        ...args.blocked_kind === undefined ? {} : { blockedKind: args.blocked_kind },
         ...args.owner === undefined ? {} : { owner: await ctx.subagents.resolveName(caller, args.owner, exec.signal) },
       }, exec.signal)
       return withOwnerName(task)

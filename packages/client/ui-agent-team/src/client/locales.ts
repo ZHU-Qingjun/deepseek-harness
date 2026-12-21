@@ -27,9 +27,18 @@ export const zh = {
   unowned: '未分配',
   'hover.owner': '负责人：{name}',
   blocked: '被依赖阻塞',
+  'filter.label': '按状态筛选共享任务',
+  'filter.all': '全部',
+  'blockedKind.external': '阻塞：等待外部条件',
+  'blockedKind.waitingApproval': '阻塞：等待审批',
+  'blockedKind.waitingInput': '阻塞：等待用户输入',
+  'blocked.reason': '阻塞原因：{reason}',
+  'failed.reason': '失败原因：{failure}',
   'status.pending': '待处理',
   'status.in_progress': '进行中',
   'status.completed': '已完成',
+  'status.blocked': '已阻塞',
+  'status.failed': '失败',
 } satisfies Record<string, string>
 
 /** Agent teamwork locale key union. */
@@ -59,9 +68,18 @@ export const en = {
   unowned: 'Unowned',
   'hover.owner': 'Owner: {name}',
   blocked: 'Blocked by dependencies',
+  'filter.label': 'Filter shared tasks by status',
+  'filter.all': 'All',
+  'blockedKind.external': 'Blocked: waiting on an external dependency',
+  'blockedKind.waitingApproval': 'Blocked: waiting for approval',
+  'blockedKind.waitingInput': 'Blocked: waiting for user input',
+  'blocked.reason': 'Blocked because: {reason}',
+  'failed.reason': 'Failed because: {failure}',
   'status.pending': 'Pending',
   'status.in_progress': 'In progress',
   'status.completed': 'Completed',
+  'status.blocked': 'Blocked',
+  'status.failed': 'Failed',
 } satisfies Record<TeamKey, string>
 
 /** Japanese copy, checked against the English keys. */
@@ -88,9 +106,18 @@ export const ja = {
   'unowned': 'オーナーなし',
   'hover.owner': '担当：{name}',
   'blocked': '依存関係によりブロック中',
+  'filter.label': '共有タスクを状態で絞り込む',
+  'filter.all': 'すべて',
+  'blockedKind.external': 'ブロック中: 外部条件待ち',
+  'blockedKind.waitingApproval': 'ブロック中: 承認待ち',
+  'blockedKind.waitingInput': 'ブロック中: ユーザー入力待ち',
+  'blocked.reason': 'ブロック理由: {reason}',
+  'failed.reason': '失敗理由: {failure}',
   'status.pending': '保留中',
   'status.in_progress': '進行中',
   'status.completed': '完了',
+  'status.blocked': 'ブロック中',
+  'status.failed': '失敗',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -117,9 +144,18 @@ export const es = {
   unowned: 'Sin dueño',
   'hover.owner': 'Responsable: {name}',
   blocked: 'Bloqueado por dependencias',
+  'filter.label': 'Filtrar tareas compartidas por estado',
+  'filter.all': 'Todas',
+  'blockedKind.external': 'Bloqueado: esperando una dependencia externa',
+  'blockedKind.waitingApproval': 'Bloqueado: esperando aprobación',
+  'blockedKind.waitingInput': 'Bloqueado: esperando la entrada del usuario',
+  'blocked.reason': 'Motivo del bloqueo: {reason}',
+  'failed.reason': 'Motivo del fallo: {failure}',
   'status.pending': 'Pendiente',
   'status.in_progress': 'En progreso',
   'status.completed': 'Completado',
+  'status.blocked': 'Bloqueado',
+  'status.failed': 'Fallido',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -146,9 +182,18 @@ export const fr = {
   unowned: 'Sans propriétaire',
   'hover.owner': 'Responsable : {name}',
   blocked: 'Bloqué par les dépendances',
+  'filter.label': 'Filtrer les tâches partagées par état',
+  'filter.all': 'Toutes',
+  'blockedKind.external': 'Bloqué : en attente d’une dépendance externe',
+  'blockedKind.waitingApproval': 'Bloqué : en attente d’approbation',
+  'blockedKind.waitingInput': 'Bloqué : en attente d’une saisie',
+  'blocked.reason': 'Motif du blocage : {reason}',
+  'failed.reason': 'Motif de l’échec : {failure}',
   'status.pending': 'En attente',
   'status.in_progress': 'En cours',
   'status.completed': 'Terminé',
+  'status.blocked': 'Bloqué',
+  'status.failed': 'Échoué',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -175,9 +220,18 @@ export const de = {
   unowned: 'Unbesessen',
   'hover.owner': 'Zuständig: {name}',
   blocked: 'Blockiert durch Abhängigkeiten',
+  'filter.label': 'Geteilte Aufgaben nach Status filtern',
+  'filter.all': 'Alle',
+  'blockedKind.external': 'Blockiert: wartet auf eine externe Abhängigkeit',
+  'blockedKind.waitingApproval': 'Blockiert: wartet auf Freigabe',
+  'blockedKind.waitingInput': 'Blockiert: wartet auf eine Benutzereingabe',
+  'blocked.reason': 'Grund der Blockierung: {reason}',
+  'failed.reason': 'Grund des Fehlschlags: {failure}',
   'status.pending': 'Ausstehend',
   'status.in_progress': 'In Bearbeitung',
   'status.completed': 'Abgeschlossen',
+  'status.blocked': 'Blockiert',
+  'status.failed': 'Fehlgeschlagen',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -204,9 +258,18 @@ export const ru = {
   unowned: 'Невладеющий',
   'hover.owner': 'Ответственный: {name}',
   blocked: 'Заблокировано зависимостями',
+  'filter.label': 'Фильтр общих задач по состоянию',
+  'filter.all': 'Все',
+  'blockedKind.external': 'Заблокировано: ожидание внешней зависимости',
+  'blockedKind.waitingApproval': 'Заблокировано: ожидание подтверждения',
+  'blockedKind.waitingInput': 'Заблокировано: ожидание ввода пользователя',
+  'blocked.reason': 'Причина блокировки: {reason}',
+  'failed.reason': 'Причина сбоя: {failure}',
   'status.pending': 'Ожидается',
   'status.in_progress': 'В процессе',
   'status.completed': 'Завершено',
+  'status.blocked': 'Заблокировано',
+  'status.failed': 'Сбой',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -233,7 +296,16 @@ export const pt = {
   unowned: 'Sem dono',
   'hover.owner': 'Responsável: {name}',
   blocked: 'Bloqueado por dependências',
+  'filter.label': 'Filtrar tarefas compartilhadas por status',
+  'filter.all': 'Todas',
+  'blockedKind.external': 'Bloqueado: aguardando uma dependência externa',
+  'blockedKind.waitingApproval': 'Bloqueado: aguardando aprovação',
+  'blockedKind.waitingInput': 'Bloqueado: aguardando entrada do usuário',
+  'blocked.reason': 'Motivo do bloqueio: {reason}',
+  'failed.reason': 'Motivo da falha: {failure}',
   'status.pending': 'Pendente',
   'status.in_progress': 'Em andamento',
   'status.completed': 'Concluído',
+  'status.blocked': 'Bloqueado',
+  'status.failed': 'Falhou',
 } satisfies Record<keyof typeof en, string>

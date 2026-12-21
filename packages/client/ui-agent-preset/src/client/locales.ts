@@ -27,6 +27,8 @@ export type AgentPresetSettingsKey =
   | 'presetMinimalDescription'
   | 'presetCordisName'
   | 'presetCordisDescription'
+  | 'presetTeamLeadName'
+  | 'presetTeamLeadDescription'
   | 'inUse'
   | 'noDescription'
   | 'brokenBadge'
@@ -73,6 +75,9 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   presetCordisName: 'Creator mode',
   presetCordisDescription:
     'Customize DSH through conversation. Let the agent write plugins that add features or UI, or combine tools and prompts to create your own mode.',
+  presetTeamLeadName: 'Team lead mode',
+  presetTeamLeadDescription:
+    'Plan a multi-step task and delegate it to the requirements, designer, developer, and tester roles, then verify every required task before answering.',
 
   inUse: 'New task default',
 
@@ -121,6 +126,8 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   presetMinimalDescription: 'Agent 使用终端和图片读取工具，并支持上下文压缩，适合测试和对比其基础表现。',
   presetCordisName: '创造模式',
   presetCordisDescription: '用对话定制 DSH：让 Agent 编写插件，添加新功能或界面；也能组合工具和提示词，创建自己的模式。',
+  presetTeamLeadName: '团队负责模式',
+  presetTeamLeadDescription: '拆分多步骤任务，依次交给需求、设计、开发和测试角色，并在所有必需任务完成后给出结果。',
 
   inUse: '新任务默认',
 
@@ -174,6 +181,8 @@ export const ja = {
   'presetMinimalDescription': 'エージェントはターミナルと画像読み取りを使用し、コンテキスト圧縮にも対応します。基本的な性能のテストや比較に役立ちます。',
   'presetCordisName': 'クリエイターモード',
   'presetCordisDescription': '会話を通じて DSH をカスタマイズします。機能や UI を追加するプラグインをエージェントに書かせたり、ツールとプロンプトを組み合わせて独自のモードを作成したりできます。',
+  'presetTeamLeadName': 'チームリードモード',
+  'presetTeamLeadDescription': '複数ステップのタスクを要件、設計、開発、テストの各ロールに委任し、必須タスクの完了を確認してから回答します。',
   'inUse': '新しいタスクの既定',
   'noDescription': '説明はありません。',
   'brokenBadge': '読み込みに失敗',
@@ -221,6 +230,9 @@ export const es = {
   presetCordisName: 'Modo creador',
   presetCordisDescription:
     'Personaliza DSH a través de la conversación. Deje que el agente escriba complementos que agreguen funciones o interfaz de usuario, o combine herramientas e indicaciones para crear su propio modo.',
+  presetTeamLeadName: 'Modo líder de equipo',
+  presetTeamLeadDescription:
+    'Planifique una tarea de varios pasos y deléguela a los roles de requisitos, diseño, desarrollo y pruebas; verifique cada tarea requerida antes de responder.',
 
   inUse: 'Nueva tarea predeterminada',
 
@@ -274,6 +286,9 @@ export const fr = {
   presetCordisName: 'Mode Créateur',
   presetCordisDescription:
     "Personnalisez DSH via la conversation. Laissez l'agent écrire des plugins qui ajoutent des fonctionnalités ou une interface utilisateur, ou combinez des outils et des invites pour créer votre propre mode.",
+  presetTeamLeadName: "Mode chef d'équipe",
+  presetTeamLeadDescription:
+    'Planifiez une tâche en plusieurs étapes et déléguez-la aux rôles exigences, conception, développement et test, puis vérifiez chaque tâche requise avant de répondre.',
 
   inUse: 'Nouvelle tâche par défaut',
 
@@ -327,6 +342,9 @@ export const de = {
   presetCordisName: 'Erstellermodus',
   presetCordisDescription:
     'Passen Sie DSH durch Gespräche an. Lassen Sie den Agenten Plugins schreiben, die Funktionen oder Benutzeroberflächen hinzufügen, oder kombinieren Sie Tools und Eingabeaufforderungen, um Ihren eigenen Modus zu erstellen.',
+  presetTeamLeadName: 'Teamleiter-Modus',
+  presetTeamLeadDescription:
+    'Planen Sie eine mehrstufige Aufgabe und delegieren Sie sie an die Rollen Anforderungen, Design, Entwicklung und Tests; prüfen Sie jede erforderliche Aufgabe, bevor Sie antworten.',
 
   inUse: 'Neuer Aufgabenstandard',
 
@@ -380,6 +398,9 @@ export const ru = {
   presetCordisName: 'Режим автора',
   presetCordisDescription:
     'Настройте DSH через разговор. Позвольте агенту писать плагины, которые добавляют функции или пользовательский интерфейс, или комбинируйте инструменты и подсказки для создания собственного режима.',
+  presetTeamLeadName: 'Режим тимлида',
+  presetTeamLeadDescription:
+    'Спланируйте многошаговую задачу и передайте её ролям требований, проектирования, разработки и тестирования, затем проверьте все обязательные задачи перед ответом.',
 
   inUse: 'Новая задача по умолчанию',
 
@@ -433,6 +454,9 @@ export const pt = {
   presetCordisName: 'Modo criador',
   presetCordisDescription:
     'Personalize DSH por meio de conversa. Deixe o agente escrever plug-ins que adicionem recursos ou UI, ou combine ferramentas e prompts para criar seu próprio modo.',
+  presetTeamLeadName: 'Modo líder de equipe',
+  presetTeamLeadDescription:
+    'Planeje uma tarefa de várias etapas e delegue-a aos papéis de requisitos, design, desenvolvimento e testes; verifique cada tarefa necessária antes de responder.',
 
   inUse: 'Novo padrão de tarefa',
 

@@ -393,6 +393,12 @@
     - id: tool-agent-team
       name: '@deepseek-ai/dsh-tool-agent-team'
 
+    - id: team-roles
+      name: '@deepseek-ai/dsh-team-roles'
+
+    - id: tool-team-roles
+      name: '@deepseek-ai/dsh-tool-team-roles'
+
     - id: subagent-spawn-in-process
       name: '@deepseek-ai/dsh-subagent-spawn-in-process'
       config:

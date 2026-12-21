@@ -17,8 +17,9 @@ import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-a
 import { mountWorkingDirectoryFixture } from '../../../subagent/subagent/tests/working-directory-fixture.ts'
 import { bindSubagentActivation } from '../../../subagent/subagent/tests/manager-internals.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval/types'
 import TeamService from '../src/index.ts'
-import type { TeamId, TeamTaskId } from '../src/types.ts'
+import type { TeamId, TeamTaskId, TeamTaskView } from '../src/types.ts'
 import { teamProjectionDefinition } from '../src/projection.ts'
 import type { TeamProjectionState } from '../src/projection.ts'
 import { TestSessionQuery } from './test-session-query.ts'
@@ -922,4 +923,433 @@ describe('Task-board persistence', () => {
     expect(ctx.agentTeams.getTask(lead, taskId)).toMatchObject({ revision: 2, ownerId: lead.id })
   })
 
+})
+
+/** Drive one Lead-owned task into a status through the public service. */
+async function taskIn(ctx: Context, lead: Agent, status: 'pending' | 'in_progress' | 'blocked' | 'failed' | 'completed'): Promise<TeamTaskView> {
+  const created = await ctx.agentTeams.createTask(lead, { subject: status, description: `${status} task` })
+  if (status === 'pending') return created
+  const claimed = await ctx.agentTeams.updateTask(lead, {
+    taskId: created.id, expectedRevision: created.revision, action: 'claim',
+  })
+  if (status === 'in_progress') return claimed
+  const action = { completed: 'complete', blocked: 'block', failed: 'fail' } as const
+  return await ctx.agentTeams.updateTask(lead, {
+    taskId: created.id,
+    expectedRevision: claimed.revision,
+    action: action[status],
+    ...status === 'completed' ? {} : { reason: `${status} reason` },
+  })
+}
+
+describe('Blocked and failed tasks', () => {
+  it.each([
+    ['pending', 'block', true],
+    ['in_progress', 'block', true],
+    ['completed', 'block', false],
+    ['blocked', 'block', false],
+    ['failed', 'block', false],
+    ['pending', 'fail', false],
+    ['in_progress', 'fail', true],
+    ['blocked', 'fail', false],
+    ['completed', 'fail', false],
+    ['blocked', 'unblock', true],
+    ['pending', 'unblock', false],
+    ['in_progress', 'unblock', false],
+    ['failed', 'unblock', false],
+    ['failed', 'retry', true],
+    ['pending', 'retry', false],
+    ['in_progress', 'retry', false],
+    ['blocked', 'retry', false],
+    ['completed', 'retry', false],
+  ] as const)('applies %s with %s: %s', async (status, action, accepted) => {
+    const { ctx, lead } = await setup([])
+    const task = await taskIn(ctx, lead, status)
+    const mutation = ctx.agentTeams.updateTask(lead, {
+      taskId: task.id,
+      expectedRevision: task.revision,
+      action,
+      ...action === 'fail' || action === 'block' ? { reason: `${action} reason` } : {},
+    })
+    if (!accepted) {
+      await expect(mutation).rejects.toMatchObject({ code: 'TEAM_TASK_INVALID_TRANSITION' })
+      expect(ctx.agentTeams.getTask(lead, task.id).revision).toBe(task.revision)
+      return
+    }
+    const committed = await mutation
+    expect(committed.revision).toBe(task.revision + 1)
+    const nextStatus = { block: 'blocked', fail: 'failed', unblock: 'in_progress', retry: 'pending' } as const
+    expect(committed.status).toBe(nextStatus[action])
+  })
+
+  it('records the failure reason and retries only from the Lead', async () => {
+    const { ctx, lead } = await setup([])
+    const member = await spawn(ctx, lead, 'retry worker')
+    const worker = await waitRunning(ctx, member.childId)
+    const task = await ctx.agentTeams.createTask(lead, { subject: 'fragile', description: 'may fail' })
+    const claimed = await ctx.agentTeams.updateTask(worker, {
+      taskId: task.id, expectedRevision: task.revision, action: 'claim',
+    })
+    expect(claimed).toMatchObject({ status: 'in_progress', ownerId: worker.id })
+
+    await expect(ctx.agentTeams.updateTask(worker, {
+      taskId: task.id, expectedRevision: claimed.revision, action: 'fail',
+    })).rejects.toMatchObject({ code: 'TEAM_INVALID_ARGUMENT', message: 'reason must be non-empty' })
+    const failed = await ctx.agentTeams.updateTask(worker, {
+      taskId: task.id, expectedRevision: claimed.revision, action: 'fail', reason: 'tool crashed',
+    })
+    expect(failed).toMatchObject({ status: 'failed', failure: 'tool crashed', ready: false })
+    expect(failed).not.toHaveProperty('blockedKind')
+
+    await expect(ctx.agentTeams.updateTask(worker, {
+      taskId: task.id, expectedRevision: failed.revision, action: 'retry',
+    })).rejects.toMatchObject({ code: 'TEAM_LEAD_REQUIRED' })
+    const retried = await ctx.agentTeams.updateTask(lead, {
+      taskId: task.id, expectedRevision: failed.revision, action: 'retry',
+    })
+    expect(retried).toMatchObject({ status: 'pending', ready: true })
+    expect('ownerId' in retried).toBe(false)
+    expect('ownerName' in retried).toBe(false)
+    expect('ownerRole' in retried).toBe(false)
+    expect('failure' in retried).toBe(false)
+
+    await member.dispose()
+    await waitNoAgent(ctx, worker.id)
+  })
+
+  it('blocks with a requested kind and unblocks back into progress for the same owner', async () => {
+    const { ctx, lead } = await setup([])
+    const task = await taskIn(ctx, lead, 'in_progress')
+    await expect(ctx.agentTeams.updateTask(lead, {
+      taskId: task.id, expectedRevision: task.revision, action: 'block',
+    })).rejects.toMatchObject({ code: 'TEAM_INVALID_ARGUMENT', message: 'reason must be non-empty' })
+    const blocked = await ctx.agentTeams.updateTask(lead, {
+      taskId: task.id, expectedRevision: task.revision, action: 'block',
+      reason: 'waiting for the schema decision', blockedKind: 'waiting-input',
+    })
+    expect(blocked).toMatchObject({
+      status: 'blocked',
+      blockedKind: 'waiting-input',
+      blockedReason: 'waiting for the schema decision',
+      ready: false,
+      ownerId: lead.id,
+    })
+    const unblocked = await ctx.agentTeams.updateTask(lead, {
+      taskId: task.id, expectedRevision: blocked.revision, action: 'unblock',
+    })
+    expect(unblocked).toMatchObject({ status: 'in_progress', ownerId: lead.id })
+    expect('blockedKind' in unblocked).toBe(false)
+    expect('blockedReason' in unblocked).toBe(false)
+
+    const defaulted = await ctx.agentTeams.updateTask(lead, {
+      taskId: task.id, expectedRevision: unblocked.revision, action: 'block', reason: 'external review',
+    })
+    expect(defaulted).toMatchObject({ status: 'blocked', blockedKind: 'external' })
+    await expect(ctx.agentTeams.updateTask(lead, {
+      taskId: task.id, expectedRevision: defaulted.revision, action: 'claim',
+    })).rejects.toMatchObject({ code: 'TEAM_TASK_BLOCKED' })
+  })
+
+  it('records the role of an assigned owner without authorizing by it', async () => {
+    const { ctx, lead } = await setup([])
+    const seat = await spawn(ctx, lead, 'roled member')
+    const member = await waitRunning(ctx, seat.childId)
+    ctx.provide('agentPresets', { composedPreset: () => 'role-reviewer' })
+    const task = await ctx.agentTeams.createTask(lead, { subject: 'roled', description: 'roled work' })
+    const claimed = await ctx.agentTeams.updateTask(lead, {
+      taskId: task.id, expectedRevision: task.revision, action: 'claim',
+    })
+    expect(claimed).toMatchObject({ ownerId: lead.id, ownerRole: 'role-reviewer' })
+    const toLead = await ctx.agentTeams.updateTask(lead, {
+      taskId: task.id, expectedRevision: claimed.revision, action: 'reassign', owner: lead.id,
+    })
+    expect(toLead).toMatchObject({ ownerId: lead.id, ownerRole: 'role-reviewer' })
+    const toMember = await ctx.agentTeams.updateTask(lead, {
+      taskId: task.id, expectedRevision: toLead.revision, action: 'reassign', owner: member.id,
+    })
+    expect(toMember).toMatchObject({ ownerId: member.id, ownerRole: 'role-reviewer' })
+    await expect(ctx.agentTeams.updateTask(lead, {
+      taskId: task.id, expectedRevision: toMember.revision, action: 'reassign', owner: brandString<SessionId>('outsider'),
+    })).rejects.toMatchObject({ code: 'TEAM_MEMBER_NOT_FOUND' })
+
+    await seat.dispose()
+    await waitNoAgent(ctx, member.id)
+  })
+
+  it('restricts failure, blocking, and unblocking to the owner or Lead', async () => {
+    const { ctx, lead } = await setup([])
+    const firstMember = await spawn(ctx, lead, 'owner')
+    const owner = await waitRunning(ctx, firstMember.childId)
+    const observer = await resident(ctx, lead, 'observer')
+    const task = await ctx.agentTeams.createTask(lead, { subject: 'owned', description: 'owned work' })
+    const claimed = await ctx.agentTeams.updateTask(owner, {
+      taskId: task.id, expectedRevision: task.revision, action: 'claim',
+    })
+    const blocked = await ctx.agentTeams.updateTask(owner, {
+      taskId: task.id, expectedRevision: claimed.revision, action: 'block', reason: 'waiting',
+    })
+    await expect(ctx.agentTeams.updateTask(observer, {
+      taskId: task.id, expectedRevision: blocked.revision, action: 'unblock',
+    })).rejects.toMatchObject({ code: 'TEAM_TASK_UNAUTHORIZED' })
+    const leadUnblocked = await ctx.agentTeams.updateTask(lead, {
+      taskId: task.id, expectedRevision: blocked.revision, action: 'unblock',
+    })
+    await expect(ctx.agentTeams.updateTask(observer, {
+      taskId: task.id, expectedRevision: leadUnblocked.revision, action: 'fail', reason: 'not mine',
+    })).rejects.toMatchObject({ code: 'TEAM_TASK_UNAUTHORIZED' })
+    await expect(ctx.agentTeams.updateTask(observer, {
+      taskId: task.id, expectedRevision: leadUnblocked.revision, action: 'block', reason: 'not mine',
+    })).rejects.toMatchObject({ code: 'TEAM_TASK_UNAUTHORIZED' })
+
+    await firstMember.dispose()
+    await waitNoAgent(ctx, owner.id)
+  })
+
+  it('satisfies dependencies only with completed tasks', async () => {
+    const { ctx, lead } = await setup([])
+    const first = await ctx.agentTeams.createTask(lead, { subject: 'first', description: 'blocker' })
+    const dependent = await ctx.agentTeams.createTask(lead, {
+      subject: 'second', description: 'depends', blockedBy: [first.id],
+    })
+    expect(dependent.ready).toBe(false)
+    const claimed = await ctx.agentTeams.updateTask(lead, {
+      taskId: first.id, expectedRevision: first.revision, action: 'claim',
+    })
+    const failedBlocker = await ctx.agentTeams.updateTask(lead, {
+      taskId: first.id, expectedRevision: claimed.revision, action: 'fail', reason: 'broken',
+    })
+    expect(ctx.agentTeams.getTask(lead, dependent.id).ready).toBe(false)
+    const retried = await ctx.agentTeams.updateTask(lead, {
+      taskId: first.id, expectedRevision: failedBlocker.revision, action: 'retry',
+    })
+    const reclaimed = await ctx.agentTeams.updateTask(lead, {
+      taskId: first.id, expectedRevision: retried.revision, action: 'claim',
+    })
+    const blockedBlocker = await ctx.agentTeams.updateTask(lead, {
+      taskId: first.id, expectedRevision: reclaimed.revision, action: 'block', reason: 'waiting',
+    })
+    expect(ctx.agentTeams.getTask(lead, dependent.id).ready).toBe(false)
+    const unblocked = await ctx.agentTeams.updateTask(lead, {
+      taskId: first.id, expectedRevision: blockedBlocker.revision, action: 'unblock',
+    })
+    expect(ctx.agentTeams.getTask(lead, dependent.id).ready).toBe(false)
+    await ctx.agentTeams.updateTask(lead, {
+      taskId: first.id, expectedRevision: unblocked.revision, action: 'complete',
+    })
+    expect(ctx.agentTeams.getTask(lead, dependent.id).ready).toBe(true)
+  })
+
+  it('drops blocked and failure annotations on the transitions that leave those states', async () => {
+    const { ctx, lead } = await setup([])
+    const pairs = { release: 'in_progress', complete: 'in_progress', delete: 'in_progress' } as const
+    for (const [action, status] of Object.entries(pairs)) {
+      const task = await taskIn(ctx, lead, status)
+      const blocked = await ctx.agentTeams.updateTask(lead, {
+        taskId: task.id, expectedRevision: task.revision, action: 'block', reason: 'temporary',
+      })
+      const unblocked = await ctx.agentTeams.updateTask(lead, {
+        taskId: task.id, expectedRevision: blocked.revision, action: 'unblock',
+      })
+      const next = await ctx.agentTeams.updateTask(lead, {
+        taskId: task.id,
+        expectedRevision: unblocked.revision,
+        action: action as 'release' | 'complete' | 'delete',
+      })
+      expect(next).not.toHaveProperty('blockedKind')
+      expect(next).not.toHaveProperty('blockedReason')
+      expect(next).not.toHaveProperty('failure')
+      if (action === 'release') expect(next.status).toBe('pending')
+    }
+  })
+})
+
+describe('Approval waits', () => {
+  const approval = (ctx: Context, agent: Agent, next: () => Promise<ApprovalOutcome>) =>
+    ctx.waterfall('approval/request', { agent, toolName: 'bash' }, next)
+
+  it('blocks the owner while it waits and returns it to progress afterwards', async () => {
+    const { ctx, lead } = await setup([], { autoBlockOnApproval: true })
+    const task = await taskIn(ctx, lead, 'in_progress')
+    let during: TeamTaskView | undefined
+    const outcome = await approval(ctx, lead, async () => {
+      during = ctx.agentTeams.getTask(lead, task.id)
+      return 'allowed-once'
+    })
+    expect(outcome).toBe('allowed-once')
+    expect(during).toMatchObject({
+      status: 'blocked',
+      blockedKind: 'waiting-approval',
+      blockedReason: 'Waiting for bash approval',
+      ownerId: lead.id,
+    })
+    const restored = ctx.agentTeams.getTask(lead, task.id)
+    expect(restored).toMatchObject({ status: 'in_progress', ownerId: lead.id })
+    expect(restored.revision).toBe(task.revision + 2)
+    expect('blockedKind' in restored).toBe(false)
+  })
+
+  it('records the same wait for a user-questions request', async () => {
+    const { ctx, lead } = await setup([], { autoBlockOnApproval: true })
+    const task = await taskIn(ctx, lead, 'in_progress')
+    let during: TeamTaskView | undefined
+    const answer = await ctx.waterfall('user-questions/request', {
+      agent: lead,
+      questions: [{ id: 'q1', question: 'Continue?' }],
+    }, async () => {
+      during = ctx.agentTeams.getTask(lead, task.id)
+      return { answers: [{ id: 'q1', selected: ['Yes'] }] }
+    })
+    expect(answer.answers).toEqual([{ id: 'q1', selected: ['Yes'] }])
+    expect(during).toMatchObject({ status: 'blocked', blockedReason: 'Waiting for a user answer' })
+    expect(ctx.agentTeams.getTask(lead, task.id).status).toBe('in_progress')
+  })
+
+  it('answers a user-questions request that names no Agent', async () => {
+    const { ctx } = await setup([], { autoBlockOnApproval: true })
+    const answer = await ctx.waterfall('user-questions/request', {
+      questions: [{ id: 'q1', question: 'Continue?' }],
+    }, async () => ({ answers: [{ id: 'q1', selected: ['Yes'] }] }))
+    expect(answer.answers).toEqual([{ id: 'q1', selected: ['Yes'] }])
+  })
+
+  it('writes nothing while the wait hook is disabled', async () => {
+    const { ctx, lead } = await setup([])
+    const task = await taskIn(ctx, lead, 'in_progress')
+    const written = () => lead.session.ownEvents().filter(event => event.type === 'team/task').length
+    const before = written()
+    expect(await approval(ctx, lead, async () => 'allowed-once')).toBe('allowed-once')
+    expect(written()).toBe(before)
+    expect(ctx.agentTeams.getTask(lead, task.id).status).toBe('in_progress')
+  })
+
+  it('touches only the waiting owner of an in-progress task', async () => {
+    const { ctx, lead } = await setup([], { autoBlockOnApproval: true })
+    const member = await spawn(ctx, lead, 'busy worker')
+    const worker = await waitRunning(ctx, member.childId)
+    const task = await ctx.agentTeams.createTask(lead, { subject: 'worker task', description: 'worker work' })
+    await ctx.agentTeams.updateTask(worker, { taskId: task.id, expectedRevision: task.revision, action: 'claim' })
+    const written = () => lead.session.ownEvents().filter(event => event.type === 'team/task').length
+
+    const before = written()
+    await approval(ctx, worker, async () => 'allowed-once')
+    expect(written()).toBe(before + 2)
+
+    const leadBefore = written()
+    await approval(ctx, lead, async () => 'rejected')
+    expect(written()).toBe(leadBefore)
+
+    await member.dispose()
+    await waitNoAgent(ctx, worker.id)
+    const disposedBefore = written()
+    await approval(ctx, worker, async () => 'allowed-once')
+    expect(written()).toBe(disposedBefore)
+  })
+
+  it('retries once after a concurrent revision', async () => {
+    const { ctx, lead } = await setup([], { autoBlockOnApproval: true })
+    const task = await taskIn(ctx, lead, 'in_progress')
+    const edit = ctx.agentTeams.updateTask(lead, {
+      taskId: task.id, expectedRevision: task.revision, action: 'edit', subject: 'renamed while waiting',
+    })
+    const outcome = await approval(ctx, lead, async () => 'allowed-once')
+    await edit
+    expect(outcome).toBe('allowed-once')
+    expect(ctx.agentTeams.getTask(lead, task.id)).toMatchObject({ status: 'in_progress', subject: 'renamed while waiting' })
+    expect(ctx.agentTeams.getTask(lead, task.id).revision).toBe(task.revision + 3)
+  })
+
+  it('skips a task that leaves progress before the wait commits', async () => {
+    const { ctx, lead } = await setup([], { autoBlockOnApproval: true })
+    const member = await resident(ctx, lead, 'waiter')
+    const task = await ctx.agentTeams.createTask(lead, { subject: 'waiting task', description: 'waiting work' })
+    const claimed = await ctx.agentTeams.updateTask(member, {
+      taskId: task.id, expectedRevision: task.revision, action: 'claim',
+    })
+    const written = () => lead.session.ownEvents().filter(event => event.type === 'team/task').length
+    const before = written()
+    const completed = ctx.agentTeams.updateTask(lead, {
+      taskId: task.id, expectedRevision: claimed.revision, action: 'complete',
+    })
+    expect(await approval(ctx, member, async () => 'rejected')).toBe('rejected')
+    await completed
+    expect(written()).toBe(before + 1)
+    expect(ctx.agentTeams.getTask(lead, task.id)).toMatchObject({ status: 'completed', ownerId: member.id })
+  })
+
+  it('skips a task whose owner changed before the wait commits', async () => {
+    const { ctx, lead } = await setup([], { autoBlockOnApproval: true })
+    const waiter = await resident(ctx, lead, 'waiter')
+    const seat = await spawn(ctx, lead, 'replacement')
+    const replacement = await waitRunning(ctx, seat.childId)
+    const task = await ctx.agentTeams.createTask(lead, { subject: 'moved task', description: 'moved work' })
+    const claimed = await ctx.agentTeams.updateTask(waiter, {
+      taskId: task.id, expectedRevision: task.revision, action: 'claim',
+    })
+    const written = () => lead.session.ownEvents().filter(event => event.type === 'team/task').length
+    const before = written()
+    const moved = ctx.agentTeams.updateTask(lead, {
+      taskId: task.id, expectedRevision: claimed.revision, action: 'reassign', owner: replacement.id,
+    })
+    expect(await approval(ctx, waiter, async () => 'rejected')).toBe('rejected')
+    await moved
+    expect(written()).toBe(before + 1)
+    expect(ctx.agentTeams.getTask(lead, task.id)).toMatchObject({ status: 'in_progress', ownerId: replacement.id })
+
+    await seat.dispose()
+    await waitNoAgent(ctx, replacement.id)
+  })
+
+  it('skips a task deleted before the wait commits', async () => {
+    const { ctx, lead } = await setup([], { autoBlockOnApproval: true })
+    const member = await resident(ctx, lead, 'waiter')
+    const task = await ctx.agentTeams.createTask(lead, { subject: 'deleted task', description: 'deleted work' })
+    const claimed = await ctx.agentTeams.updateTask(member, {
+      taskId: task.id, expectedRevision: task.revision, action: 'claim',
+    })
+    const rm = ctx.agentTeams.updateTask(lead, {
+      taskId: task.id, expectedRevision: claimed.revision, action: 'delete',
+    })
+    expect(await approval(ctx, member, async () => 'rejected')).toBe('rejected')
+    await rm
+    expect(ctx.agentTeams.listTasks(lead)).toEqual([])
+  })
+
+  it('leaves a task blocked for another reason untouched when the wait ends', async () => {
+    const { ctx, lead } = await setup([], { autoBlockOnApproval: true })
+    const task = await taskIn(ctx, lead, 'in_progress')
+    const outcome = await approval(ctx, lead, async () => {
+      const blocked = ctx.agentTeams.getTask(lead, task.id)
+      const unblocked = await ctx.agentTeams.updateTask(lead, {
+        taskId: task.id, expectedRevision: blocked.revision, action: 'unblock',
+      })
+      await ctx.agentTeams.updateTask(lead, {
+        taskId: task.id, expectedRevision: unblocked.revision, action: 'block', reason: 'external review',
+      })
+      return 'allowed-once'
+    })
+    expect(outcome).toBe('allowed-once')
+    expect(ctx.agentTeams.getTask(lead, task.id)).toMatchObject({ status: 'blocked', blockedKind: 'external' })
+  })
+
+  it('contains a failed annotation and still answers the request', async () => {
+    const { ctx, lead } = await setup([], { autoBlockOnApproval: true })
+    const task = await taskIn(ctx, lead, 'in_progress')
+    vi.spyOn(ctx.sessions, 'flush').mockResolvedValueOnce(true).mockResolvedValue(false)
+    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+    expect(await approval(ctx, lead, async () => 'rejected')).toBe('rejected')
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('wait-clear'))
+    expect(ctx.agentTeams.getTask(lead, task.id).status).toBe('in_progress')
+  })
+
+  it('leaves the visible blocked revision when the wait cannot confirm persistence', async () => {
+    const { ctx, lead } = await setup([], { autoBlockOnApproval: true })
+    const task = await taskIn(ctx, lead, 'in_progress')
+    vi.spyOn(ctx.sessions, 'flush').mockResolvedValue(false)
+    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+    expect(await approval(ctx, lead, async () => 'rejected')).toBe('rejected')
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('wait-block'))
+    expect(ctx.agentTeams.getTask(lead, task.id)).toMatchObject({
+      status: 'blocked', blockedKind: 'waiting-approval', ownerId: lead.id,
+    })
+  })
 })

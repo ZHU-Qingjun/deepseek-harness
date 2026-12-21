@@ -58,6 +58,8 @@ kind: "package-reference"
 
 `write_scopes` 接受相对工作区根目录的文件或目录前缀，仅作提示，不接受绝对路径或 `..` 路径段。创建不修改工作区文件的任务时省略或传 `[]`；执行 `edit` 时省略会保留原范围，`[]` 会清空范围。
 
+`team_task_update` 接受 `claim`、`release`、`edit`、`set_dependencies`、`complete`、`reopen`、`reassign`、`delete`、`block`、`unblock`、`fail` 与 `retry`。`block` 必填 `reason`，并接受 `blocked_kind`：`external` 表示团队之外的前置条件，`waiting-input` 表示在等人回答；模型不能指定 `waiting-approval`，它只由审批等待记录。`fail` 必填 `reason`。`unblock` 让任务回到同一负责人的进行中状态，`retry` 仅限 Lead，把失败任务转回不带负责人的 pending。`team_task_list` 可按 `status` 过滤，包括 `blocked` 与 `failed`；只有 completed 任务满足依赖。
+
 ### 成功与失败的表现
 
 任务工具返回紧凑的 JSON 任务视图或分页。过期修订、未授权操作和未就绪任务返回错误。
@@ -128,6 +130,8 @@ Agent Teams is available in this session.
 The Team Lead and all teammates share the same working directory and filesystem. Edits are immediately visible to every member. Split write work into disjoint scopes, record expected write scopes on shared tasks, and use task dependencies when work must be ordered. Write-scope overlap is advisory, not a lock.
 
 Use the names returned by subagent, subagent_fork, or list_agents as owner when assigning or filtering shared tasks. The root can reassign tasks to itself or any continuable descendant; other agents claim ready tasks themselves. Shared-task workflow is list, get, claim with the current revision, perform the work, then complete. Task readiness never starts an owner. The root agent must wait for required teammates before giving the final answer.
+
+Block a task with a reason when it cannot proceed, and unblock it when the obstacle clears. Fail a task whose attempt went wrong; only the Lead retries a failed task, which returns it to pending. Only completed tasks satisfy dependencies.
 
 Task changes do not end wait_agent calls, add inbox messages, or start idle agents. Use send_message when another agent needs to act on a task.
 ```

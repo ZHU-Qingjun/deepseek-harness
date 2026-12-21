@@ -208,6 +208,7 @@ function Section({ dismissOverlay, ...props }: Omit<HeaderCatalogProps, 'lineage
       openChildAside={props.openChildAside}
       prepareLevel={levelPreparer(props.prepareCatalog)}
       onOpened={dismissOverlay ?? vi.fn()}
+      roleName={props.roleName}
       t={props.t}
     />
   )
@@ -230,6 +231,25 @@ describe('SubagentHeaderLineage', () => {
     const row = screen.getByRole('treeitem', { name: new RegExp(CHILD) })
     expect(within(row).getAllByText(CHILD)).toHaveLength(1)
     expect(row.getAttribute('aria-label')).toMatch(new RegExp(`^${CHILD}`))
+  })
+
+  it('labels a member row with the team role its Session ran, keeping an unmapped role id', () => {
+    const input = props(
+      catalog({ entries: [{ id: CHILD, mode: 'continuable', label: 'Review the diff', name: 'reviewer', activity: 'inactive' }] }),
+      {},
+      { [CHILD]: { ...summary(CHILD, 1), projectionValues: { agentPreset: 'role-developer' } } },
+    )
+    const view = render(<HeaderCatalog {...input} roleName={presetId => presetId === 'role-developer' ? '开发' : undefined} />)
+    const row = screen.getByRole('treeitem', { name: /^Review the diff/ })
+    expect(row.querySelector('[data-subagent-role="role-developer"]')?.textContent).toBe('开发')
+    // A roster that does not publish the id keeps the raw preset id instead of dropping the chip.
+    view.rerender(<HeaderCatalog {...props(
+      catalog({ entries: [{ id: CHILD, mode: 'continuable', label: 'Review the diff', name: 'reviewer', activity: 'inactive' }] }),
+      {},
+      { [CHILD]: { ...summary(CHILD, 1), projectionValues: { agentPreset: 'role-gone' } } },
+    )} roleName={() => undefined} />)
+    expect(screen.getByRole('treeitem', { name: /^Review the diff/ })
+      .querySelector('[data-subagent-role="role-gone"]')?.textContent).toBe('role-gone')
   })
 
   it('shows agent names in place of Session ids while navigation keeps the Session id', async () => {

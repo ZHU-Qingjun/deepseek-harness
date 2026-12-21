@@ -11,6 +11,7 @@ import { TeamError } from './error.ts'
 import { TeamJournal } from './journal.ts'
 import { teamProjectionDefinition, type TeamProjectionState } from './projection.ts'
 import { TeamTaskBoard } from './task-board.ts'
+import { TeamWaitBlock } from './wait-block.ts'
 import type { TeamTaskId } from './types.ts'
 import type {
   Config,
@@ -49,11 +50,13 @@ export class TeamService extends TypertRemoteService {
   static Config: z<Config> = z.object({
     maxTasks: z.number().step(1).min(1).default(DEFAULT_MAX_TASKS),
     defaultEnabled: z.boolean().default(false),
+    autoBlockOnApproval: z.boolean().default(false),
   })
 
   private projection!: ProjectionHandle<TeamProjectionState>
   private readonly maxTasks: number
   private readonly defaultEnabled: boolean
+  private readonly autoBlockOnApproval: boolean
   private journal!: TeamJournal
   private tasks!: TeamTaskBoard
 
@@ -69,6 +72,7 @@ export class TeamService extends TypertRemoteService {
     }
     this.maxTasks = positiveLimit('maxTasks', config.maxTasks ?? DEFAULT_MAX_TASKS)
     this.defaultEnabled = config.defaultEnabled ?? false
+    this.autoBlockOnApproval = config.autoBlockOnApproval ?? false
   }
 
   protected async [Service.init](): Promise<void> {
@@ -76,6 +80,7 @@ export class TeamService extends TypertRemoteService {
     this.projection = await ctx.sessionProjections.register(teamProjectionDefinition)
     this.journal = new TeamJournal(ctx, this.projection)
     this.tasks = new TeamTaskBoard(ctx, this.journal, this.maxTasks)
+    if (this.autoBlockOnApproval) new TeamWaitBlock(ctx, this.tasks).register()
     if (this.defaultEnabled) {
       ctx.on('agent/created', async ({ agent, source, signal }) => {
         // Child activation ownership is registered after agent/created settles.

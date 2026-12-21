@@ -650,7 +650,7 @@ describe('ask_user_question tool', () => {
     })
   })
 
-  it('rejects a live subagent with a structured DELEGATED_CALLER error', async () => {
+  it('rejects a live subagent with the root-only guidance by default', async () => {
     const ctx = await setup()
     const seen: AskUserQuestionRequest[] = []
     registerQuestionAnswerer(ctx, {
@@ -674,11 +674,42 @@ describe('ask_user_question tool', () => {
 
     expect(result).toMatchObject({
       isError: true,
-      error: { info: { name: 'UserQuestionError', code: 'DELEGATED_CALLER' } },
+      error: { info: { name: 'ToolContextUnavailableError', code: 'TOOL_CONTEXT_UNAVAILABLE' } },
       content: [{
         type: 'text',
-        text: "Error: human interaction is unavailable while the calling agent is owned by another live agent; include the unresolved question or decision in the child agent's final result",
+        text: 'Error: ask_user_question is available only to the root agent. A delegated agent must include the '
+          + 'unresolved question or decision in its final result; the Team Lead asks the user, then unblocks the shared '
+          + 'task and sends the answer back.',
       }],
+    })
+    expect(seen).toHaveLength(0)
+  })
+
+  it('leaves a subagent to the question service when rootOnly is false', async () => {
+    const ctx = await setup({ mode: 'legacy', rootOnly: false })
+    const seen: AskUserQuestionRequest[] = []
+    registerQuestionAnswerer(ctx, {
+      async ask(request) {
+        seen.push(request)
+        return { answers: [{ id: 'continue', selected: ['ok'] }] }
+      },
+    })
+    const root = await stubAgent('root', 0)
+    const child = await stubAgent('child', 0, 'subagent')
+    ctx.agents.enter(root)
+    ctx.agents.enter(child)
+
+    const result = await executeToolFixture(ctx, {
+      signal: testToolSignal,
+      callId: brandString<ToolCallId>('ask-delegated-legacy'),
+      name: 'ask_user_question',
+      arguments: { questions: [{ id: 'continue', question: 'Continue?' }] },
+      agent: child,
+    })
+
+    expect(result).toMatchObject({
+      isError: true,
+      error: { info: { name: 'UserQuestionError', code: 'DELEGATED_CALLER' } },
     })
     expect(seen).toHaveLength(0)
   })

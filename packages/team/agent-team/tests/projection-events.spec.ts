@@ -338,11 +338,11 @@ describe('Agent Teams projection events', () => {
       id: TEAM, inheritedEventCount: 0, enabled: false, nextTaskNumber: 2,
       tasks: [task({ revision: 2, status: 'completed', ownerId: CHILD, ownerName: 'reviewer/checker' })],
     })
-    expect(full.checkpoint['agentTeam']!.ver).toBe(7)
+    expect(full.checkpoint['agentTeam']!.ver).toBe(8)
     expect(teamProjectionView(state)).toMatchObject({ enabled: false, tasks: [{ status: 'completed' }] })
   })
 
-  it('reuses version-7 checkpoints without owner names and applies named task suffixes', async () => {
+  it('rebuilds version-7 checkpoints and reuses version-8 ones', async () => {
     const ctx = await replayContext()
     const historicalTask = task({ ownerId: CHILD, status: 'in_progress' })
     const records = [
@@ -353,24 +353,85 @@ describe('Agent Teams projection events', () => {
         task: task({ revision: 2, status: 'completed', ownerId: CHILD, ownerName: 'reviewer/checker' }),
       }, SessionSeq(2)),
     ]
-    const checkpoint = { agentTeam: { ver: 7, seq: SessionSeq(1), val: {
+    const saved = { seq: SessionSeq(1), val: {
       id: TEAM, inheritedEventCount: 0, enabled: true, nextTaskNumber: 2, tasks: [historicalTask],
-    } } }
+    } }
+    const full = restoreCheckpoint(ctx, {}, restoreLog(records))
+    // A version-7 row predates blocked and failed tasks: the key refolds from init over the whole log.
+    const stale = restoreCheckpoint(ctx, { agentTeam: { ver: 7, ...saved } }, restoreLog(records))
+    expect(stale).toEqual(full)
+    const checkpoint = { agentTeam: { ver: 8, ...saved } }
     // The row sits at the end of the historical prefix: its state is viewed as stored.
     const cached = restoreCheckpoint(ctx, checkpoint, restoreLog(records.slice(0, 2))).snapshot.values
     expect(cached.agentTeam).toMatchObject({ tasks: [{ ownerId: CHILD }] })
     expect(cached.agentTeam?.tasks[0]).not.toHaveProperty('ownerName')
-    // The version-7 row resumes the fold: only the named task suffix applies.
+    // The version-8 row resumes the fold: only the named task suffix applies.
     const restored = restoreCheckpoint(ctx, checkpoint, restoreLog(records))
-    const full = restoreCheckpoint(ctx, {}, restoreLog(records))
     expect(restored).toEqual(full)
-    expect(restored.checkpoint['agentTeam']!.ver).toBe(7)
+    expect(restored.checkpoint['agentTeam']!.ver).toBe(8)
     expect(restored.snapshot.values.agentTeam).toMatchObject({ tasks: [{ ownerName: 'reviewer/checker' }] })
     const invalid = { agentTeam: { ...checkpoint.agentTeam, val: {
       ...checkpoint.agentTeam.val, tasks: [task({ ownerName: 'reviewer' })],
     } } }
     // A rejected row is discarded: the key refolds from init over the whole log, matching the full replay.
     expect(restoreCheckpoint(ctx, invalid, restoreLog(records))).toEqual(full)
+  })
+
+  it('decodes version-3 annotations and normalizes version-2 records', () => {
+    const state = project(ROOT, [
+      event('team/task', {
+        version: 3, teamId: TEAM,
+        task: task({ status: 'blocked', ownerId: CHILD, ownerRole: 'role-reviewer', blockedKind: 'waiting-approval', blockedReason: 'Waiting for bash approval' }),
+      }, SessionSeq(0)),
+      event('team/task', {
+        version: 3, teamId: TEAM,
+        task: task({
+          id: brandString<TeamTaskId>('task-2'), status: 'failed', ownerId: CHILD, failure: 'tool crashed',
+        }),
+      }, SessionSeq(1)),
+    ])
+    expect(teamProjectionDefinition.stateSchema.parse(state).tasks).toEqual([
+      task({
+        status: 'blocked', ownerId: CHILD, ownerRole: 'role-reviewer',
+        blockedKind: 'waiting-approval', blockedReason: 'Waiting for bash approval',
+      }),
+      task({ id: brandString<TeamTaskId>('task-2'), status: 'failed', ownerId: CHILD, failure: 'tool crashed' }),
+    ])
+    expect(teamProjectionView(state).tasks).toEqual([
+      {
+        id: 'task-1', revision: 1, subject: 'subject', description: 'description', status: 'blocked', blockedBy: [],
+        writeScopes: [], ownerId: CHILD, ownerRole: 'role-reviewer', blockedKind: 'waiting-approval',
+        blockedReason: 'Waiting for bash approval', ready: false, writeScopeWarnings: [],
+      },
+      {
+        id: 'task-2', revision: 1, subject: 'subject', description: 'description', status: 'failed', blockedBy: [],
+        writeScopes: [], ownerId: CHILD, failure: 'tool crashed', ready: false, writeScopeWarnings: [],
+      },
+    ])
+    expect(teamProjectionDefinition.wire.viewSchema.parse(teamProjectionView(state))).toEqual(teamProjectionView(state))
+
+    const legacy = project(ROOT, [event('team/task', { version: 2, teamId: TEAM, task: task() }, SessionSeq(0))])
+    expect(legacy.tasks[0]).not.toHaveProperty('ownerRole')
+    expect(legacy.tasks[0]).not.toHaveProperty('blockedKind')
+    expect(legacy.tasks[0]).not.toHaveProperty('failure')
+  })
+
+  const contradictions: Partial<TeamTaskSnapshot>[] = [
+    { status: 'blocked' },
+    { status: 'blocked', blockedKind: 'external' },
+    { status: 'pending', blockedKind: 'external', blockedReason: 'not blocked' },
+    { status: 'in_progress', blockedKind: 'external', blockedReason: 'not blocked' },
+    { status: 'failed' },
+    { status: 'failed', blockedKind: 'external', blockedReason: 'not blocked' },
+    { status: 'pending', failure: 'not failed' },
+    { status: 'completed', failure: 'not failed' },
+  ]
+
+  it.each(contradictions)('rejects version-3 task annotations that contradict the status: %j', (overrides) => {
+    const record = JSON.parse(JSON.stringify({ type: 'team/task', seq: 0, time: 0, data: {
+      version: 3, teamId: TEAM, task: task(overrides),
+    } })) as SessionEvent
+    expect(() => projectTeam(ROOT, [record])).toThrow(/team\/task payload is invalid/)
   })
 
   it('records unsupported event versions without applying them', () => {

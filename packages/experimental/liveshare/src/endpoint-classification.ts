@@ -243,6 +243,10 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'agentPresets/read': 'owner-only', // owner agent presets
   'agentPresets/select': 'owner-only', // owner agent presets
   'agentTeams/setEnabled': 'owner-only', // owner Team mode
+  'teamRoles/list': 'owner-only', // owner team roles
+  'teamRoles/reset': 'owner-only', // owner team roles
+  'teamRoles/retryPreset': 'owner-only', // owner team roles
+  'teamRoles/update': 'owner-only', // owner team roles
   'schedule/catalog': 'owner-only', // owner schedules
   'schedule/create': 'owner-only', // owner schedules
   'schedule/deliveryLimits': 'owner-only', // owner schedules

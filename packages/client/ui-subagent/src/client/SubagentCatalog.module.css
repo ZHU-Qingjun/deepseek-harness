@@ -415,3 +415,11 @@
   align-self: safe start;
   justify-self: safe start;
 }
+
+/* Team-role chip under a member row's name lines. */
+.roleChip {
+  align-self: flex-start;
+  margin-top: 3px;
+  font-size: 10px;
+  line-height: 15px;
+}

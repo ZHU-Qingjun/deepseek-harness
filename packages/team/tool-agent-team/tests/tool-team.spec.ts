@@ -517,6 +517,54 @@ describe('dsh-tool-team', () => {
     }
   })
 
+  it('applies block, unblock, fail, and Lead-only retry through the task tools', async () => {
+    const { ctx, lead } = await setup([])
+    const created = await ctx.agentTeams.createTask(lead, { subject: 'parked', description: 'parked work' })
+    const claimed = JSON.parse(text(await execute(ctx, lead, 'team_task_update', {
+      task_id: created.id, expected_revision: created.revision, action: 'claim',
+    }))) as { revision: number }
+    const blocked = await execute(ctx, lead, 'team_task_update', {
+      task_id: created.id,
+      expected_revision: claimed.revision,
+      action: 'block',
+      reason: 'waiting for the schema decision',
+      blocked_kind: 'waiting-input',
+    })
+    const parked = JSON.parse(text(blocked)) as { revision: number }
+    expect(parked).toMatchObject({
+      status: 'blocked', blockedKind: 'waiting-input', blockedReason: 'waiting for the schema decision', owner: 'lead',
+    })
+    expect(JSON.parse(text(await execute(ctx, lead, 'team_task_list', { status: 'blocked' }))))
+      .toMatchObject({ tasks: [{ id: created.id, blockedKind: 'waiting-input' }] })
+    const unblocked = JSON.parse(text(await execute(ctx, lead, 'team_task_update', {
+      task_id: created.id, expected_revision: parked.revision, action: 'unblock',
+    }))) as { revision: number }
+    expect(unblocked).toMatchObject({ status: 'in_progress', owner: 'lead' })
+    expect(unblocked).not.toHaveProperty('blockedKind')
+    const failed = JSON.parse(text(await execute(ctx, lead, 'team_task_update', {
+      task_id: created.id, expected_revision: unblocked.revision, action: 'fail', reason: 'tool crashed',
+    }))) as { revision: number }
+    expect(failed).toMatchObject({ status: 'failed', failure: 'tool crashed' })
+    expect(JSON.parse(text(await execute(ctx, lead, 'team_task_list', { status: 'failed' }))))
+      .toMatchObject({ tasks: [{ id: created.id, failure: 'tool crashed' }] })
+    expect(JSON.parse(text(await execute(ctx, lead, 'team_task_list', { status: 'pending' })))).toEqual({ tasks: [] })
+    const retried = JSON.parse(text(await execute(ctx, lead, 'team_task_update', {
+      task_id: created.id, expected_revision: failed.revision, action: 'retry',
+    }))) as Record<string, unknown>
+    expect(retried).toMatchObject({ status: 'pending', ready: true })
+    expect(retried).not.toHaveProperty('owner')
+    expect(retried).not.toHaveProperty('failure')
+    // The approval wait is system-only: a model request cannot select it.
+    expect((await execute(ctx, lead, 'team_task_update', {
+      task_id: created.id,
+      expected_revision: retried.revision,
+      action: 'block',
+      reason: 'awaiting approval',
+      blocked_kind: 'waiting-approval',
+    })).isError).toBe(true)
+    expect(ctx.agentTeams.getTask(lead, created.id)).toMatchObject({ status: 'pending', revision: retried.revision })
+  })
+
   it('keeps omitted write scopes and clears explicit empty scopes on edit', async () => {
     const { ctx, lead } = await setup([])
     const task = await ctx.agentTeams.createTask(lead, {

@@ -1,0 +1,52 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/team/team-roles/README.md
+/:
+  en: eba82e88c89eaeb2
+  zh: 999fe849a3754e32
+/deepseek-ai-dsh-team-roles:
+  en: d24cc8beb331b295
+  zh: c1a62911c580fdd7
+/deepseek-ai-dsh-team-roles/summary:
+  en: d0af79dacfafd40d
+  zh: 84880aaf7656db95
+/deepseek-ai-dsh-team-roles/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 3b16bd576001df1e
+/deepseek-ai-dsh-team-roles/use-this-package:
+  en: 2a2eac260994b812
+  zh: b0e78e3eeef09a5a
+/deepseek-ai-dsh-team-roles/use-this-package/when-to-choose-it:
+  en: 8e24039bde52f6d7
+  zh: f27be4a0bebd470f
+/deepseek-ai-dsh-team-roles/use-this-package/minimal-configuration:
+  en: f378a7f293d0630f
+  zh: a3304d6dbeb4808e
+/deepseek-ai-dsh-team-roles/understand-the-implementation:
+  en: 09afe34220fec83d
+  zh: 1a17decb587ca377
+/deepseek-ai-dsh-team-roles/further-exploration:
+  en: 0a0fefe472241159
+  zh: e691b10496c2b1b4
+/deepseek-ai-dsh-team-roles/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-team-roles/model-experience/role-prompt-section:
+  en: 8baeaf7d6da48ce5
+  zh: a5b86c5ab0fedda0
+/deepseek-ai-dsh-team-roles/model-experience/role-prompt-section/what-the-model-sees:
+  en: caa62163bdbebf2e
+  zh: 45002887318abbb7
+/deepseek-ai-dsh-team-roles/model-experience/role-prompt-section/token-effect:
+  en: 0989b4b3a79ac2a7
+  zh: ec87494dfff694ad
+/deepseek-ai-dsh-team-roles/model-experience/role-prompt-section/kv-cache-effect:
+  en: f2d05d8720ea0395
+  zh: abfbab60a0263325
+/deepseek-ai-dsh-team-roles/known-limitations-and-deferred-work:
+  en: 2718b7bb47fb6ea8
+  zh: 7e9182ca2224b907
+/deepseek-ai-dsh-team-roles/known-limitations-and-deferred-work/dev-note:
+  en: c700d37a9461a71f
+  zh: cdd3787c180beaae
