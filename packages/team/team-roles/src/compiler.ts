@@ -49,6 +49,16 @@ const WINDOWS_ONLY: JsExpr = { __jsExpr: "process.platform !== 'win32'" }
 const POSIX_ONLY: JsExpr = { __jsExpr: "process.platform === 'win32'" }
 
 /**
+ * Values the reference presets pass to rows whose Config has required fields,
+ * copied from `packages/bundle/web-app/presets/standard.patch.yml` so a role
+ * agent reads instructions, samples over-cap glob results, and tracks parallel
+ * todos exactly as the shipped standard agent does.
+ */
+const AGENT_INSTRUCTIONS_MAX_BYTES = 65536
+const FS_SEARCH_SAMPLE_OVER_CAP_RESULTS = false
+const TODO_ALLOW_PARALLEL_IN_PROGRESS = true
+
+/**
  * Compile a role into its preset.
  *
  * The base rows give every role agent the same context: the role instructions
@@ -63,7 +73,11 @@ export function compileRolePreset(role: TeamRoleRecord): PresetDefinition {
   const { capabilities } = role
   const rows: RolePresetRow[] = [
     { id: 'persona', name: '@deepseek-ai/dsh-persona', config: { prefix: role.instructions } },
-    { id: 'agent-instructions', name: '@deepseek-ai/dsh-agent-instructions' },
+    {
+      id: 'agent-instructions',
+      name: '@deepseek-ai/dsh-agent-instructions',
+      config: { maxBytes: AGENT_INSTRUCTIONS_MAX_BYTES },
+    },
     { id: 'time-context', name: '@deepseek-ai/dsh-time-context' },
     {
       id: 'compaction',
@@ -75,7 +89,11 @@ export function compileRolePreset(role: TeamRoleRecord): PresetDefinition {
         { id: 'tool-result-pruner', name: '@deepseek-ai/dsh-compaction-tool-result-pruner' },
       ],
     },
-    { id: 'tool-todo', name: '@deepseek-ai/dsh-tool-todo' },
+    {
+      id: 'tool-todo',
+      name: '@deepseek-ai/dsh-tool-todo',
+      config: { allowParallelInProgress: TODO_ALLOW_PARALLEL_IN_PROGRESS },
+    },
     { id: 'tool-subagent-control', name: '@deepseek-ai/dsh-tool-subagent-control' },
   ]
 
@@ -90,6 +108,7 @@ export function compileRolePreset(role: TeamRoleRecord): PresetDefinition {
   rows.push({
     id: 'tool-fs-search',
     name: '@deepseek-ai/dsh-tool-fs-search',
+    config: { sampleOverCapGlobResults: FS_SEARCH_SAMPLE_OVER_CAP_RESULTS },
     ...(readsFiles ? {} : { disabled: true }),
   })
 
