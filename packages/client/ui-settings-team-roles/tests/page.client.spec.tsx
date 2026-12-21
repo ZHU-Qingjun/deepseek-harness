@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The team-roles page as the Plugins page renders it: one card per role, each with its own write path. */
+/** The team-roles panel as its sidebar entry renders it: one card per role, each with its own write path. */
 
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -39,7 +39,7 @@ function fourRoles(): TeamRole[] {
   ]
 }
 
-function renderPage(state: Partial<TeamRolesState> = {}, view: 'summary' | 'page' = 'page') {
+function renderPage(state: Partial<TeamRolesState> = {}) {
   const store: SnapshotStore<TeamRolesState> = createSnapshotStore<TeamRolesState>({
     status: 'ready',
     roles: fourRoles(),
@@ -60,7 +60,6 @@ function renderPage(state: Partial<TeamRolesState> = {}, view: 'summary' | 'page
     retryMount: role => actions.retryMount(role),
   }
   const props = {
-    view,
     t,
     ...injected,
     useTeamRoles: bindSnapshotSelector(store),
@@ -75,10 +74,11 @@ function card(name: string): HTMLElement {
 }
 
 describe('TeamRolesPage', () => {
-  it('reads the roles on mount and renders the one-liner for its summary view', () => {
-    renderPage({}, 'summary')
+  it('reads the roles on mount and states what the panel edits', () => {
+    renderPage()
+    expect(screen.getByRole('heading', { name: zh.title })).toBeTruthy()
     expect(screen.getByText(zh.description)).toBeTruthy()
-    expect(document.querySelector('[data-team-roles-page]')).toBeNull()
+    expect(document.querySelector('[data-team-roles-page]')).toBeTruthy()
   })
 
   it('renders a card per role with its capability tags and the note about running members', () => {

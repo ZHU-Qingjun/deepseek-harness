@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-settings-team-roles/README.md
 /:
-  en: 3b4c1784ca6b3ba7
-  zh: 6de4cdea27cee1c1
+  en: ab14b08f98c02bb0
+  zh: 1182d5aaa0cde59e
 /deepseek-ai-dsh-client-ui-settings-team-roles:
   en: 7ee088624ab7d7a4
   zh: 7b9ae92c545c1e94
 /deepseek-ai-dsh-client-ui-settings-team-roles/summary:
-  en: af83412b98129ab5
-  zh: f51ef2f680361e0a
+  en: 1cc0f1f9975aaf2d
+  zh: 48f9234324ada3a4
 /deepseek-ai-dsh-client-ui-settings-team-roles/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -18,11 +18,11 @@
   en: b3defb131116fb46
   zh: 82cbb877248cef76
 /deepseek-ai-dsh-client-ui-settings-team-roles/understand-the-implementation:
-  en: d94628f79f703213
-  zh: 2024e50cb124c89d
+  en: f7d91b283fff2200
+  zh: f32458643f95a49e
 /deepseek-ai-dsh-client-ui-settings-team-roles/further-exploration:
-  en: c296f67b7132529d
-  zh: 19aab1f8508f2298
+  en: 97070ea222e1faee
+  zh: 2f55dbbb6a5f7973
 /deepseek-ai-dsh-client-ui-settings-team-roles/model-experience:
   en: 543cdcac2b30096a
   zh: e200ab87deb554ac
