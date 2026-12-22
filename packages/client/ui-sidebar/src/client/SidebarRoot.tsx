@@ -12,7 +12,7 @@ import {
   IconPanelLeftOutlineRegular, IconPinFillRegular, focusWithoutRing, isBehindModal, isDarwinDesktop, Menu, ShortcutKeys, Toast,
   Tooltip, useModalLayer, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { InjectFace, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   SidebarPanelActionsOwnerProps, SidebarPanelMetadata, SidebarRootComponentProps, SidebarRootInjected, SidebarSectionHookContext,
   SidebarSectionOwnerProps,
@@ -34,6 +34,9 @@ function localBuildVersion(): string | undefined {
     + (process.env.DSH_CLIENT_GIT_DIRTY === 'true' ? '-dirty' : '')
 }
 
+type PanelRowIconState = { readonly size: number; readonly active: boolean }
+type PanelRowTrailingState = { readonly wide: boolean; readonly active: boolean }
+
 type PanelRowProps =
   Pick<SidebarPanelMetadata, 'id' | 'label'>
   & Pick<SidebarSectionOwnerProps, 'wide'>
@@ -41,9 +44,9 @@ type PanelRowProps =
   & Pick<InjectFace<SidebarRootInjected>, 'selectPanel' | 'trackEntryClick'>
   & {
     /** Glyph registered for this panel, rendered at the row's icon size and selection state. */
-    readonly icon: (state: { readonly size: number; readonly active: boolean }) => ReactNode
+    readonly icon: (state: PanelRowIconState) => ReactNode
     /** Content after the title; fixed entries carry none. */
-    readonly trailing?: ((state: { readonly wide: boolean; readonly active: boolean }) => ReactNode) | undefined
+    readonly trailing?: ((state: PanelRowTrailingState) => ReactNode) | undefined
     /** Unpin affordance; fixed entries are never pinnable. */
     readonly unpin?: { readonly label: string; readonly tooltip: string; readonly onUnpin: () => void } | undefined
   }
@@ -98,6 +101,79 @@ function PanelRow({
         </button>
       </Tooltip>}
     </div>
+  )
+}
+
+type PanelListRowProps =
+  Pick<SidebarPanelMetadata, 'id' | 'label'>
+  & Pick<SidebarSectionOwnerProps, 'wide'>
+  & Pick<PropsRuntime<'sidebar'>, 'usePanelInfo'>
+  & Pick<InjectFace<SidebarRootInjected>, 'selectPanel' | 'trackEntryClick' | 'setPinned'>
+  & PropsRenderFactories & PropsLocale<'sidebar'>
+  & {
+    /** Whether this row offers the unpin affordance. */
+    readonly canUnpin: boolean
+  }
+
+/** One customizable panel row; it binds its own panel id to the glyph and trailing factories. */
+function PanelListRow({
+  id, label, wide, canUnpin, usePanelInfo, selectPanel, trackEntryClick, setPinned, renderFactorySlot, t,
+}: PanelListRowProps) {
+  const icon = useCallback(
+    (state: PanelRowIconState) => renderFactorySlot('sidebar.panel.icon', { id, ...state }),
+    [id, renderFactorySlot],
+  )
+  const trailing = useCallback(
+    (state: PanelRowTrailingState) => renderFactorySlot('sidebar.panel.trailing', { id, ...state }),
+    [id, renderFactorySlot],
+  )
+  const unpin = canUnpin
+    ? {
+      label: t('panels.unpin', { name: label }),
+      tooltip: t('panels.unpinTooltip'),
+      onUnpin: () => { setPinned(id, false) },
+    }
+    : undefined
+  return (
+    <PanelRow
+      id={id}
+      label={label}
+      wide={wide}
+      icon={icon}
+      trailing={trailing}
+      unpin={unpin}
+      usePanelInfo={usePanelInfo}
+      selectPanel={selectPanel}
+      trackEntryClick={trackEntryClick}
+    />
+  )
+}
+
+type FixedPanelRowProps =
+  Pick<SidebarPanelMetadata, 'id' | 'label'>
+  & Pick<SidebarSectionOwnerProps, 'wide'>
+  & Pick<PropsRuntime<'sidebar'>, 'usePanelInfo'>
+  & Pick<InjectFace<SidebarRootInjected>, 'selectPanel' | 'trackEntryClick'>
+  & Pick<PropsRenderSlots<'sidebar.panellist.fixed'>, 'renderSlot'>
+
+/** One fixed launcher row; it binds its own panel id to the `sidebar.panellist.fixed` slot. */
+function FixedPanelRow({
+  id, label, wide, usePanelInfo, selectPanel, trackEntryClick, renderSlot,
+}: FixedPanelRowProps) {
+  const icon = useCallback(
+    (state: PanelRowIconState) => renderSlot('sidebar.panellist.fixed', state, { only: id }),
+    [id, renderSlot],
+  )
+  return (
+    <PanelRow
+      id={id}
+      label={label}
+      wide={wide}
+      icon={icon}
+      usePanelInfo={usePanelInfo}
+      selectPanel={selectPanel}
+      trackEntryClick={trackEntryClick}
+    />
   )
 }
 
@@ -388,23 +464,18 @@ export function SidebarRoot({
           {panels.length > 0 && (
             <nav className={css.panelList} aria-label={t('panels.label')}>
               {panels.filter(({ id }) => id === FIXED_PANEL_ID || !hasEntryActions || !unpinned.includes(id)).map(({ id, label }) => (
-                <PanelRow
+                <PanelListRow
                   key={id}
                   id={id}
                   label={label}
                   wide={wide}
-                  icon={state => renderFactorySlot('sidebar.panel.icon', { id, ...state })}
-                  trailing={state => renderFactorySlot('sidebar.panel.trailing', { id, ...state })}
-                  unpin={hasEntryActions && id !== FIXED_PANEL_ID
-                    ? {
-                        label: t('panels.unpin', { name: label }),
-                        tooltip: t('panels.unpinTooltip'),
-                        onUnpin: () => { setPinned(id, false) },
-                      }
-                    : undefined}
+                  canUnpin={hasEntryActions && id !== FIXED_PANEL_ID}
                   usePanelInfo={usePanelInfo}
                   selectPanel={selectPanel}
                   trackEntryClick={trackEntryClick}
+                  setPinned={setPinned}
+                  renderFactorySlot={renderFactorySlot}
+                  t={t}
                 />
               ))}
               {hasEntryActions && (
@@ -424,15 +495,15 @@ export function SidebarRoot({
           {entries.length > 0 && (
             <nav className={css.entryList} aria-label={t('panels.fixed')}>
               {entries.map(({ id, label }) => (
-                <PanelRow
+                <FixedPanelRow
                   key={id}
                   id={id}
                   label={label}
                   wide={wide}
-                  icon={state => renderSlot('sidebar.panellist.fixed', state, { only: id })}
                   usePanelInfo={usePanelInfo}
                   selectPanel={selectPanel}
                   trackEntryClick={trackEntryClick}
+                  renderSlot={renderSlot}
                 />
               ))}
             </nav>
