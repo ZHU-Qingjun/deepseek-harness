@@ -24,7 +24,10 @@ function role(overrides: Partial<TeamRole> = {}): TeamRole {
   }
 }
 
-async function bench() {
+/**
+ * @param servesRemote - whether the Host serves the `teamRoles` Remote this plugin injects.
+ */
+async function setup(servesRemote: boolean) {
   const ctx = new Context()
   onTestFinished(() => { void ctx.fiber.dispose() })
   const locale = new LocaleRuntime(ctx)
@@ -33,21 +36,33 @@ async function bench() {
   await ctx.plugin(SlotRegistry).await()
   ctx.slots.register({
     name: 'root',
-    children: { 'plugins.item': { kind: 'list', scope: 'root' } },
+    children: {
+      'main': { kind: 'keyed', scope: 'root' },
+      'sidebar.panellist': { kind: 'list', scope: 'root' },
+      // Declared so the case can prove the row left the customizable panel list.
+      'sidebar.panellist.fixed': { kind: 'list', scope: 'root' },
+    },
   } as never, () => null)
   const list = vi.fn<() => Promise<unknown>>(() => Promise.resolve({ ok: true, value: [role()] }))
   const update = vi.fn<(...args: unknown[]) => Promise<unknown>>(() => Promise.resolve({ ok: true, value: role({ revision: 2 }) }))
   const reset = vi.fn<(...args: unknown[]) => Promise<unknown>>(() => Promise.resolve({ ok: true, value: role() }))
   const retryPreset = vi.fn<(...args: unknown[]) => Promise<unknown>>(() => Promise.resolve({ ok: true, value: role() }))
-  new TestRemote(ctx, { teamRoles: { list, update, reset, retryPreset } })
+  new TestRemote(ctx, servesRemote ? { teamRoles: { list, update, reset, retryPreset } } : {})
   const fiber = ctx.plugin({ inject: [...inject], apply })
-  await fiber.await()
-  const entry = () => ctx.slots.entries('plugins.item').find(candidate => candidate.locale === NS)
-  await vi.waitFor(() => { expect(entry()).toBeDefined() })
-  return { ctx, fiber, entry, list, update, reset, retryPreset }
+  return { ctx, fiber, list, update, reset, retryPreset }
 }
 
-describe('team-roles settings apply', () => {
+/** The bench whose Host serves the Remote, so the plugin activates. */
+async function bench() {
+  const b = await setup(true)
+  await b.fiber.await()
+  const row = () => b.ctx.slots.entries('sidebar.panellist.fixed').find(candidate => candidate.locale === NS)
+  const page = () => b.ctx.slots.entries('main').find(candidate => candidate.options.key === 'team-roles')
+  await vi.waitFor(() => { expect(row()).toBeDefined() })
+  return { ...b, row, page }
+}
+
+describe('team-roles panel apply', () => {
   it('keeps the host Loader entry inert', () => {
     expect(hostApply).not.toThrow()
   })
@@ -56,16 +71,34 @@ describe('team-roles settings apply', () => {
     expect(inject).toEqual(['slots', 'locale', 'remote', 'remote.teamRoles'])
   })
 
-  it('registers the page with its id, order, and localized label once the Host serves the Remote', async () => {
-    const { entry } = await bench()
-    expect(entry()!.options).toMatchObject({ id: 'team-roles', order: 12 })
-    expect(resolveSlotLabel(entry()!.options.label)).toBe('团队角色')
-    expect(entry()!.locale).toBe(NS)
+  it('registers one fixed sidebar launcher under the panel id and its page title', async () => {
+    const { row } = await bench()
+    expect(row()!.options).toMatchObject({ id: 'team-roles' })
+    expect(resolveSlotLabel(row()!.options.label)).toBe('团队角色')
+    expect(row()!.locale).toBe(NS)
   })
 
-  it('reads the roles and folds each write outcome back into the page state', async () => {
+  it('registers the main entry that row selects under the same id', async () => {
+    const { ctx } = await bench()
+    expect(ctx.slots.entries('main').map(entry => entry.options.key)).toEqual(['team-roles'])
+  })
+
+  it('leaves no entry in the customizable panel list it came from', async () => {
+    const { ctx } = await bench()
+    expect(ctx.slots.entries('sidebar.panellist')).toEqual([])
+  })
+
+  it('registers nothing while the Host serves no teamRoles Remote', async () => {
+    const { ctx, fiber } = await setup(false)
+    // Cordis leaves the fiber pending on the unmet `remote.teamRoles` injection.
+    expect(fiber.state).toBe(0)
+    expect(ctx.slots.entries('sidebar.panellist.fixed')).toEqual([])
+    expect(ctx.slots.entries('main')).toEqual([])
+  })
+
+  it('reads the roles and folds each write outcome back into the panel state', async () => {
     const b = await bench()
-    const face = (b.entry()!.inject as () => TeamRolesInjected & Record<string, unknown>)()
+    const face = (b.page()!.inject as () => TeamRolesInjected & Record<string, unknown>)()
     expect(Object.keys(face.hooks)).toEqual(['teamRoles'])
     await face.reload()
     expect(b.list).toHaveBeenCalledOnce()
@@ -98,6 +131,7 @@ describe('team-roles settings apply', () => {
     await face.retryMount(stored!)
     expect(b.list).toHaveBeenCalledTimes(2)
     await b.fiber.dispose()
-    expect(b.entry()).toBeUndefined()
+    expect(b.row()).toBeUndefined()
+    expect(b.page()).toBeUndefined()
   })
 })

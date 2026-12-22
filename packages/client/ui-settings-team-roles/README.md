@@ -1,5 +1,5 @@
 ---
-description: "The team-roles settings page on the dsh web client's Plugins page: the built-in roles, their instructions and capability switches, and the preset each role derives."
+description: "The team-roles panel in the dsh web client's sidebar: the built-in roles, their instructions and capability switches, and the preset each role derives."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Open **Plugins** in the sidebar and select **Team roles** in the Official group to read every role this deployment runs, edit the name, description, instructions, and capability switches one role grants, restore a built-in role, and retry a derived preset that failed to mount. Edits apply to agents started afterwards; a running member keeps the definition it started with. The page exists while the Host serves the `teamRoles` Remote.
+Select **Team roles** in the sidebar to read every role this deployment runs, edit the name, description, instructions, and capability switches one role grants, restore a built-in role, and retry a derived preset that failed to mount. Edits apply to agents started afterwards; a running member keeps the definition it started with. The entry exists while the Host serves the `teamRoles` Remote.
 
 ## Table of Contents
 
@@ -35,7 +35,7 @@ Each role card shows its name, description, capability tags, a **Built-in** badg
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Host half is an empty `apply`, present only so the package holds a Loader row the client module system serves the browser half for. The browser half registers `TeamRolesPage` into the Plugins page's `plugins.item` slot while `remote.teamRoles` exists, and keeps the page state in `TeamRolesController`: one `teamRoles/list` read fills the cards, and `teamRoles/update`, `teamRoles/reset`, and `teamRoles/retryPreset` calls fold their outcomes back into the same state. A write carries the revision the page read, so the Host rejects a stale edit with `TEAM_ROLE_STALE_REVISION` and the card asks for a reload instead of overwriting. Each card owns its draft form, its risk acknowledgement, and its restore confirmation. Built-in role ids are spelled in `builtin-roles.ts` because a client package must not depend on a Host package.
+The Host half is an empty `apply`, present only so the package holds a Loader row the client module system serves the browser half for. The browser half registers `TeamRolesPage` as the `main` panel keyed `team-roles` and the launcher that selects it into the sidebar's `sidebar.panellist.fixed` list, while `remote.teamRoles` exists: the sidebar renders that list in its own region after the panel list and its More menu and before the workspace browser, so the launcher is always shown, cannot be unpinned, and never enters the More menu. The page state lives in `TeamRolesController`: one `teamRoles/list` read fills the cards, and `teamRoles/update`, `teamRoles/reset`, and `teamRoles/retryPreset` calls fold their outcomes back into the same state. A write carries the revision the page read, so the Host rejects a stale edit with `TEAM_ROLE_STALE_REVISION` and the card asks for a reload instead of overwriting. Each card owns its draft form, its risk acknowledgement, and its restore confirmation. Built-in role ids are spelled in `builtin-roles.ts` because a client package must not depend on a Host package.
 
 </details>
 
@@ -44,7 +44,8 @@ The Host half is an empty `apply`, present only so the package holds a Loader ro
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [ui-plugin-manager](../ui-plugin-manager/README.md) — the Plugins page and the `plugins.item` slot the page registers into.
+- [ui-sidebar](../ui-sidebar/README.md) — the navigation shell, its `sidebar.panellist` and `sidebar.panellist.fixed` lists, and the More launcher between them.
+- [ui-layout](../ui-layout/README.md) — the layout owner whose `main` keyed slot renders the selected panel.
 - [team-roles](../../team/team-roles/README.md) — the Host registry, its records, and the presets derived from them.
 - [ui-primitives](../ui-primitives/README.md) — the buttons, inputs, switches, and confirmation dialogs the page renders.
 

@@ -1,5 +1,5 @@
 ---
-description: "dsh Web 客户端插件页上的团队角色设置页：内置角色、它们的指令与能力开关，以及每个角色派生的预设。"
+description: "dsh Web 客户端侧栏上的团队角色面板：内置角色、它们的指令与能力开关，以及每个角色派生的预设。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-在侧栏打开**插件**，在官方分组里选择**团队角色**，即可查看这个部署运行的全部角色，编辑某个角色的名称、描述、指令与能力开关，恢复内置角色，并重试挂载失败的派生预设。编辑只对之后启动的成员生效；运行中的成员保留启动时的定义。页面只在 Host 服务 `teamRoles` Remote 期间存在。
+在侧栏选择**团队角色**，即可查看这个部署运行的全部角色，编辑某个角色的名称、描述、指令与能力开关，恢复内置角色，并重试挂载失败的派生预设。编辑只对之后启动的成员生效；运行中的成员保留启动时的定义。入口只在 Host 服务 `teamRoles` Remote 期间存在。
 
 ## 目录
 
@@ -35,7 +35,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
-宿主半侧是一个空的 `apply`，只为让本包占一条 Loader 行，客户端模块系统据此送出浏览器半侧。浏览器半侧在 `remote.teamRoles` 存在期间把 `TeamRolesPage` 注册进插件页的 `plugins.item` slot，并把页面状态放在 `TeamRolesController`：一次 `teamRoles/list` 读取填满各张卡片，`teamRoles/update`、`teamRoles/reset`、`teamRoles/retryPreset` 的结果回写到同一份状态。写入携带页面读到的版本，Host 因此能以 `TEAM_ROLE_STALE_REVISION` 拒绝过期编辑，卡片改为提示重新加载而不是覆盖。每张卡片自己持有草稿表单、风险确认与恢复确认。内置角色 id 写在 `builtin-roles.ts` 里，因为客户端包不得依赖 Host 包。
+宿主半侧是一个空的 `apply`，只为让本包占一条 Loader 行，客户端模块系统据此送出浏览器半侧。浏览器半侧在 `remote.teamRoles` 存在期间把 `TeamRolesPage` 注册为以 `team-roles` 为键的 `main` 面板，并把选中它的入口注册进侧栏的 `sidebar.panellist.fixed` 列表：侧栏把该列表渲染在自己的区域里，位置在面板列表与其「更多」按钮之后、工作区浏览器之前，因此这个入口始终显示、不能取消固定，也不会出现在「更多」菜单里。页面状态放在 `TeamRolesController`：一次 `teamRoles/list` 读取填满各张卡片，`teamRoles/update`、`teamRoles/reset`、`teamRoles/retryPreset` 的结果回写到同一份状态。写入携带页面读到的版本，Host 因此能以 `TEAM_ROLE_STALE_REVISION` 拒绝过期编辑，卡片改为提示重新加载而不是覆盖。每张卡片自己持有草稿表单、风险确认与恢复确认。内置角色 id 写在 `builtin-roles.ts` 里，因为客户端包不得依赖 Host 包。
 
 </details>
 
@@ -44,7 +44,8 @@ kind: "package-reference"
 <a id="further-exploration"></a>
 ## 进一步探索
 
-- [ui-plugin-manager](../ui-plugin-manager/README.zh.md)——插件页以及本页注册进去的 `plugins.item` slot。
+- [ui-sidebar](../ui-sidebar/README.zh.md)——导航外壳、它的 `sidebar.panellist` 与 `sidebar.panellist.fixed` 列表，以及夹在两者之间的「更多」按钮。
+- [ui-layout](../ui-layout/README.zh.md)——布局所有者，其 `main` 键控 slot 渲染被选中的面板。
 - [team-roles](../../team/team-roles/README.zh.md)——Host 侧的角色注册表、角色记录，以及由记录派生的预设。
 - [ui-primitives](../ui-primitives/README.zh.md)——本页渲染的按钮、输入框、开关与确认对话框。
 

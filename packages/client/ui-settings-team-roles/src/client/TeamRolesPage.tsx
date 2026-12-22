@@ -1,8 +1,7 @@
-/** The team-roles page: every durable role, what its agents may do, and the state of its derived preset. */
+/** The team-roles panel: every durable role, what its agents may do, and the state of its derived preset. */
 import { useCallback, useEffect, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { GlobalStandardProps, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { TeamRoleCard } from './TeamRoleCard.tsx'
 import { BUILT_IN_ROLE_IDS } from './builtin-roles.ts'
 import type { TeamRolesInjected } from './team-roles-controller.ts'
@@ -10,58 +9,67 @@ import type { NS } from './locales.ts'
 import css from './TeamRolesPage.module.css'
 
 /**
- * Full props of the team-roles page. The page renders no global standard prop,
- * so they are omitted here and remain unused by any rendering of this page.
+ * Full props of the team-roles panel. The panel renders no global standard
+ * prop, so they are omitted here and remain unused by any rendering of it.
  */
 export type TeamRolesPageProps =
-  Omit<PropsRuntime<'plugins.item'>, keyof GlobalStandardProps>
+  Omit<PropsRuntime<'main'>, keyof GlobalStandardProps>
   & PropsLocale<typeof NS>
   & InjectFace<TeamRolesInjected>
 
 /**
- * Render the team-roles page: the note that edits apply to new work, the four
- * role cards, and the read progress or failure of the page.
- * @param props - the view asked for, copy, page state, and write actions.
- * @returns the one-liner for the plugin card, or the page itself.
+ * Render the team-roles panel: its heading, the note that edits apply to new
+ * work, the four role cards, and the read progress or failure of the panel.
+ * @param props - copy, panel state, and write actions.
+ * @returns the panel element tree.
  */
 export function TeamRolesPage(props: TeamRolesPageProps): ReactNode {
-  const { t, view, reload, save, reset, retryMount } = props
+  const { t, reload, save, reset, retryMount } = props
   const state = props.useTeamRoles(snapshot => snapshot)
   const reloadRoles = useCallback((): void => { void reload() }, [reload])
   useEffect(() => { void reload() }, [reload])
-  if (view === 'summary') return t('description')
-  if (state.status !== 'ready') {
+  const roles = (): ReactNode => {
+    if (state.status === 'loading') return <p className={css.notice}>{t('loading')}</p>
+    if (state.status === 'error') {
+      return (
+        <p className={css.problem} role="alert" data-team-roles-load-error="">
+          {t('loadFailed', { message: state.error ?? '' })}
+          <Button variant="outline" onClick={reloadRoles}>{t('reload')}</Button>
+        </p>
+      )
+    }
     return (
-      <div className={css.page} data-team-roles-page="">
-        {state.status === 'loading'
-          ? <p className={css.notice}>{t('loading')}</p>
-          : (
-            <p className={css.problem} role="alert" data-team-roles-load-error="">
-              {t('loadFailed', { message: state.error ?? '' })}
-              <Button variant="outline" onClick={reloadRoles}>{t('reload')}</Button>
-            </p>
-          )}
-      </div>
+      <>
+        <p className={css.note} data-team-roles-note="">{t('note')}</p>
+        <div className={css.cards}>
+          {state.roles.map(role => (
+            <TeamRoleCard
+              key={String(role.id)}
+              role={role}
+              state={state}
+              builtin={BUILT_IN_ROLE_IDS.has(String(role.id))}
+              save={save}
+              reset={reset}
+              retryMount={retryMount}
+              reload={reload}
+              t={t}
+            />
+          ))}
+        </div>
+      </>
     )
   }
   return (
-    <div className={css.page} data-team-roles-page="">
-      <p className={css.note} data-team-roles-note="">{t('note')}</p>
-      <div className={css.cards}>
-        {state.roles.map(role => (
-          <TeamRoleCard
-            key={String(role.id)}
-            role={role}
-            state={state}
-            builtin={BUILT_IN_ROLE_IDS.has(String(role.id))}
-            save={save}
-            reset={reset}
-            retryMount={retryMount}
-            reload={reload}
-            t={t}
-          />
-        ))}
+    <section className={css.panel} aria-label={t('title')} data-team-roles-page="">
+      <div className={css.scroll} data-team-roles-scroll="">
+        <div className={css.content}>
+          <header className={css.heading}>
+            <h1>{t('title')}</h1>
+            <p className={css.description}>{t('description')}</p>
+          </header>
+          {roles()}
+        </div>
       </div>
-    </div>
+    </section>
   )
 }

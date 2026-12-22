@@ -87,14 +87,18 @@ describe('SidebarRoot.module.css', () => {
     expect(scrollport?.get('overflow-y')).toBe('auto')
     expect(scrollport?.get('overflow-x')).toBe('hidden')
     expect(scrollport?.get('grid-template-columns')).toBe('4px minmax(0, 1fr) calc(var(--dsh-sidebar-inline-padding) - 2px)')
-    expect(scrollport?.get('grid-template-rows')).toBe('8px max-content 2px max-content')
+    expect(scrollport?.get('grid-template-rows')).toBe('8px max-content 2px max-content max-content')
     expect(declarations('.scrollRegion')?.get('margin-top')).toBe('4px')
     expect(declarations('.collapsed .scrollRegion')?.get('margin-top')).toBe('0')
     expect(scrollport?.get('margin-left')).toBe('-4px')
     expect(scrollport?.get('margin-right')).toBe('calc(2px - var(--dsh-sidebar-inline-padding))')
     expect(scrollport?.get('scroll-padding-block')).toBeUndefined()
     expect(declarations('.panelList')?.get('grid-row')).toBe('2')
-    expect(declarations('.regionArea')?.get('grid-row')).toBe('4')
+    // Fixed launchers take the row between the panel list and the workspace section.
+    expect(declarations('.entryList')?.get('grid-row')).toBe('4')
+    expect(declarations('.entryList')?.get('gap')).toBe('2px')
+    expect(declarations('.collapsed .entryList')?.get('gap')).toBe('12px')
+    expect(declarations('.regionArea')?.get('grid-row')).toBe('5')
     expect(declarations('.regionArea')?.get('overflow')).toBeUndefined()
     expect(declarations('.regionArea')?.get('margin-right')).toBeUndefined()
     expect(declarations('.regionArea')?.get('flex')).toBeUndefined()
@@ -151,7 +155,7 @@ describe('SidebarRoot.module.css', () => {
 
   it('moves the upper controls while the settings seat only fades', () => {
     const animation = 'rail-in 150ms var(--ds-ease-in-out) backwards'
-    for (const selector of ['.railIn .iconButton', '.railIn .regionArea']) {
+    for (const selector of ['.railIn .iconButton', '.railIn .entryList', '.railIn .regionArea']) {
       expect(declarations(selector)?.get('animation')).toBe(animation)
     }
     expect(declarations('.railIn .footArea')?.get('animation')).toBe(

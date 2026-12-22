@@ -6,6 +6,8 @@
   - button "Automation tasks"
   - button "Unpin Automation tasks from sidebar"
   - button "More"
+- navigation "Fixed panels":
+  - button "Team roles"
 - text: Workspaces
 - button "Search sessions"
 - textbox "Search session names"

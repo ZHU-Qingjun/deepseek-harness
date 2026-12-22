@@ -4,7 +4,7 @@ English | [中文](team-roles.zh.md)
 
 ## Summary
 
-A Team Lead dispatches members to four team roles: requirements, designer, developer, and tester. The **Team roles** page on the Plugins page edits what each role tells its agents and what those agents may do. Edits apply to new Sessions and new dispatches only; a member already running keeps the definition it started with. The shared-tasks section of a Session panel filters its rows by status and names each owner by role.
+A Team Lead dispatches members to four team roles: requirements, designer, developer, and tester. The **Team roles** entry in the sidebar opens the panel that edits what each role tells its agents and what those agents may do. The entry sits below the navigation rows and their More button and above the Workspaces section, and it shows while the Host serves the team-role service. Edits apply to new Sessions and new dispatches only; a member already running keeps the definition it started with. The shared-tasks section of a Session panel filters its rows by status and names each owner by role.
 
 ## Table of Contents
 
@@ -17,7 +17,7 @@ A Team Lead dispatches members to four team roles: requirements, designer, devel
 <a id="edit-role"></a>
 ## Edit a team role
 
-Open **Plugins** in the sidebar, select **Team roles** in the Official group, and select **Edit** on a card. The form holds the role's name, description, and instructions, its file access (none, read-only, or read and write), and switches for shell commands, web access, and skills, plus an optional model; an empty model uses the Session's model. **Save** submits the edit at the revision the page read.
+Select **Team roles** in the sidebar, then select **Edit** on a card. The form holds the role's name, description, and instructions, its file access (none, read-only, or read and write), and switches for shell commands, web access, and skills, plus an optional model; an empty model uses the Session's model. **Save** submits the edit at the revision the page read.
 
 Saving an edit that newly grants a dangerous capability — read and write on files, shell commands, or web access — opens a confirmation that lists those capabilities and requires acknowledging them before **Save anyway** becomes available. An edit that removes a capability, or one that only changes text, saves without that confirmation.
 

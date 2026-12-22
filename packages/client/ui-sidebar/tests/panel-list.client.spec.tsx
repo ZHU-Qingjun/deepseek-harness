@@ -512,6 +512,86 @@ describe('sidebar entry click analytics', () => {
   })
 })
 
+describe('sidebar fixed panel entries', () => {
+  const TEAM_ROLES = 'sidebar-test-team-roles' as MainPanelId
+
+  /** An icon component the shell renders in a fixed launcher's row, like a panel's own icon. */
+  function FixedIcon({ size, active }: PropsRuntime<'sidebar.panellist.fixed'>) {
+    return (
+      <span data-testid="team-roles-icon" data-active={active}>
+        <IconGlobeOutlineRegular size={size} />
+      </span>
+    )
+  }
+
+  async function mountFixed(runtime: SlotTestRuntime) {
+    return runtime.mount({
+      inject: ['slots'],
+      apply(ctx: Context) {
+        ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: TEAM_ROLES }, () => (
+          <h1>Team roles content</h1>
+        )))
+        ctx.slots.inject('sidebar.panellist.fixed', () => ctx.slots.register(
+          { name: 'sidebar.panellist.fixed', id: TEAM_ROLES, label: 'Team roles' }, FixedIcon,
+        ))
+      },
+    })
+  }
+
+  /** The workspace browser that fills the region below the navigation. */
+  async function mountWorkspaces(runtime: SlotTestRuntime) {
+    return runtime.mount({
+      inject: ['slots'],
+      apply(ctx: Context) {
+        ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register(
+          { name: 'sidebar.workspaces' }, () => <div data-testid="workspaces" />,
+        ))
+      },
+    })
+  }
+
+  it('renders its launcher after More and before the workspace section, and opens its panel', async () => {
+    const { runtime, locale, layout, view } = await bench()
+    await mountProbeActions(runtime)
+    await mountPanels(runtime, locale)
+    await mountWorkspaces(runtime)
+    const fixed = await mountFixed(runtime)
+
+    const navigation = await view.findByRole('navigation', { name: 'Global panels' })
+    const fixedNavigation = await view.findByRole('navigation', { name: 'Fixed panels' })
+    const more = within(navigation).getByRole('button', { name: 'More' })
+    const row = within(fixedNavigation).getByRole('button', { name: 'Team roles' })
+    const workspaces = view.getByTestId('workspaces')
+    // More closes the panel list; the fixed region follows it and precedes the workspace section.
+    expect(navigation.contains(row)).toBe(false)
+    expect(more.compareDocumentPosition(fixedNavigation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(row.compareDocumentPosition(workspaces) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    // A fixed launcher has neither an unpin action nor an entry in the More menu.
+    expect(within(fixedNavigation).getAllByRole('button')).toEqual([row])
+    fireEvent.click(more)
+    expect(within(view.getByRole('menu')).queryByRole('menuitem', { name: 'Open Team roles' })).toBeNull()
+
+    fireEvent.click(row)
+    expect(layout.selectPanel).toHaveBeenLastCalledWith(TEAM_ROLES)
+    expect(row.getAttribute('aria-current')).toBe('page')
+    expect(within(row).getByTestId('team-roles-icon').getAttribute('data-active')).toBe('true')
+    expect(view.getByRole('heading', { name: 'Team roles content' })).toBeTruthy()
+
+    await fixed.dispose()
+    await waitFor(() => { expect(view.queryByRole('navigation', { name: 'Fixed panels' })).toBeNull() })
+    expect(view.getByTestId('workspaces')).toBeTruthy()
+  })
+
+  it('renders no region while no fixed launcher is registered', async () => {
+    const { runtime, locale, view } = await bench()
+    await mountPanels(runtime, locale)
+    await view.findByRole('navigation', { name: 'Global panels' })
+    expect(view.queryByRole('navigation', { name: 'Fixed panels' })).toBeNull()
+    expect(view.container.querySelector('[data-slot="sidebar.panellist.fixed"]')).toBeNull()
+  })
+})
+
 /** Trailing content that names the row state it receives; its visible count is decorative and its text describes the row. */
 function Count({ wide, active }: PropsRuntime<'sidebar.panellist.trailing'>) {
   return (
