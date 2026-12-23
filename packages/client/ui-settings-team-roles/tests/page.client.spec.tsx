@@ -55,8 +55,8 @@ function renderPage(state: Partial<TeamRolesState> = {}) {
   const injected: TeamRolesInjected = {
     hooks: { teamRoles: store },
     reload: () => actions.reload(),
-    save: (role, draft) => actions.save(role, draft),
-    reset: role => actions.reset(role),
+    save: (role, draft, confirmed) => actions.save(role, draft, confirmed),
+    reset: (role, confirmed) => actions.reset(role, confirmed),
     retryMount: role => actions.retryMount(role),
   }
   const props = {
@@ -132,6 +132,25 @@ describe('TeamRolesPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: zh['risk.confirm'] }))
     expect(actions.save).toHaveBeenCalledOnce()
     expect(actions.save.mock.calls[0]![1].capabilities).toMatchObject({ bash: true, web: true })
+    // The confirmed list travels with the edit so the Host can match it exactly.
+    expect(actions.save.mock.calls[0]![2]).toEqual(['bash', 'web'])
+  })
+
+  it('asks the person to confirm the capabilities a Host refusal names', async () => {
+    const { actions } = renderPage()
+    actions.save.mockResolvedValueOnce({ next: 'confirm', added: ['readwrite', 'web'] })
+    const developer = card('开发')
+    fireEvent.click(within(developer).getByRole('button', { name: zh.edit }))
+    fireEvent.click(within(developer).getByRole('button', { name: zh.save }))
+    await vi.waitFor(() => { expect(screen.getByRole('dialog', { name: zh['risk.title'] })).toBeTruthy() })
+    const dialog = screen.getByRole('dialog', { name: zh['risk.title'] })
+    expect(dialog.textContent).toContain(zh['risk.capability.readwrite'])
+    // The first submit carried no confirmation list; the confirmed one names exactly what the Host added.
+    expect(actions.save.mock.calls[0]![2]).toBeUndefined()
+    fireEvent.click(within(dialog).getByRole('checkbox'))
+    fireEvent.click(within(dialog).getByRole('button', { name: zh['risk.confirm'] }))
+    expect(actions.save).toHaveBeenCalledTimes(2)
+    expect(actions.save.mock.calls[1]![2]).toEqual(['readwrite', 'web'])
   })
 
   it('cancels the dangerous confirmation without saving', () => {
@@ -154,6 +173,21 @@ describe('TeamRolesPage', () => {
     expect(dialog.textContent).toContain(zh.restoreBody.replace('{name}', '开发'))
     fireEvent.click(within(dialog).getByRole('button', { name: zh.restoreConfirm }))
     expect(actions.reset).toHaveBeenCalledOnce()
+    expect(actions.reset.mock.calls[0]![1]).toBeUndefined()
+  })
+
+  it('confirms the capabilities a restoring write would grant before resubmitting it', async () => {
+    const { actions } = renderPage()
+    actions.reset.mockResolvedValueOnce({ next: 'confirm', added: ['readwrite', 'bash', 'web'] })
+    const developer = card('开发')
+    fireEvent.click(within(developer).getByRole('button', { name: zh.restore }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: zh.restoreTitle })).getByRole('button', { name: zh.restoreConfirm }))
+    const dialog = await vi.waitFor(() => screen.getByRole('dialog', { name: zh['risk.title'] }))
+    expect(dialog.textContent).toContain(zh['risk.capability.readwrite'])
+    fireEvent.click(within(dialog).getByRole('checkbox'))
+    fireEvent.click(within(dialog).getByRole('button', { name: zh['risk.confirm'] }))
+    expect(actions.reset).toHaveBeenCalledTimes(2)
+    expect(actions.reset.mock.calls[1]![1]).toEqual(['readwrite', 'bash', 'web'])
   })
 
   it('reports a broken preset, offers a mount retry, and asks for a reload on a stale revision', () => {

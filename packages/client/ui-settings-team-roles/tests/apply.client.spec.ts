@@ -119,6 +119,39 @@ describe('team-roles panel apply', () => {
     await expect(face.save(stored!, draft)).resolves.toBe('stale')
     expect(face.hooks.teamRoles.getSnapshot()).toMatchObject({ stale: 'developer' })
 
+    // A confirmation refusal comes back as the capabilities the Host computed, never as a failure.
+    b.update.mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'team-roles/confirmation-required', message: 'confirm', details: { added: ['bash'], confirmed: [] } },
+    })
+    await expect(face.save(stored!, draft)).resolves.toEqual({ next: 'confirm', added: ['bash'] })
+    expect(face.hooks.teamRoles.getSnapshot().failure).toBeUndefined()
+
+    // The confirmed list reaches the request, and a confirmed write commits.
+    await expect(face.save(stored!, draft, ['bash'])).resolves.toBe('saved')
+    expect(b.update).toHaveBeenLastCalledWith('developer', {
+      expectedRevision: 1, ...draft, confirmAddedCapabilities: ['bash'],
+    })
+    expect(b.update.mock.calls[0]![1]).not.toHaveProperty('confirmAddedCapabilities')
+
+    b.reset.mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'team-roles/confirmation-required', message: 'confirm', details: { added: ['readwrite', 'bash'], confirmed: [] } },
+    })
+    await expect(face.reset(stored!)).resolves.toEqual({ next: 'confirm', added: ['readwrite', 'bash'] })
+    await expect(face.reset(stored!, ['readwrite', 'bash'])).resolves.toBe('saved')
+    expect(b.reset).toHaveBeenLastCalledWith('developer', {
+      expectedRevision: 1, confirmAddedCapabilities: ['readwrite', 'bash'],
+    })
+    expect(b.reset.mock.calls[0]![1]).not.toHaveProperty('confirmAddedCapabilities')
+
+    // A refusal whose details name no valid capability is reported as a plain failure.
+    b.reset.mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'team-roles/confirmation-required', message: 'confirm', details: { added: [] } },
+    })
+    await expect(face.reset(stored!)).resolves.toBe('failed')
+
     b.reset.mockResolvedValueOnce({ ok: false, error: { code: 'gateway/internal', message: 'no storage' } })
     await expect(face.reset(stored!)).resolves.toBe('failed')
     expect(face.hooks.teamRoles.getSnapshot()).toMatchObject({ failure: { role: 'developer', message: 'no storage' } })

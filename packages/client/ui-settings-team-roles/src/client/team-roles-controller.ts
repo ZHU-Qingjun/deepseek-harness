@@ -24,6 +24,9 @@ export type TeamRoleFilesystem = TeamRole['capabilities']['filesystem']
 /** Capability switches one card edits. */
 export type TeamRoleCapabilities = TeamRole['capabilities']
 
+/** Capabilities whose grant the Host requires a person to confirm. */
+export type TeamRoleDangerousCapability = 'readwrite' | 'bash' | 'web'
+
 /** Field values one card submits, replacing the stored record at its read revision. */
 export interface TeamRoleDraft {
   /** Display name carried into the derived preset. */
@@ -42,6 +45,8 @@ export type TeamRoleWriteOutcome =
   | 'saved'
   /** Another writer moved the record's revision; the card asks for a reload. */
   | 'stale'
+  /** The Host refused a widening write until the person confirms `added`. */
+  | { readonly next: 'confirm'; readonly added: readonly TeamRoleDangerousCapability[] }
   /** The write failed for another reason; the page shows the Host's message. */
   | 'failed'
 
@@ -71,15 +76,19 @@ export interface TeamRolesInjected {
    * Submit one role's edited fields at the revision the page read.
    * @param role - the role as the page read it.
    * @param draft - the submitted field values.
+   * @param confirmed - dangerous capabilities the person confirmed for this edit; absent when none were confirmed.
    * @returns what became of the write.
    */
-  readonly save: (role: TeamRole, draft: TeamRoleDraft) => Promise<TeamRoleWriteOutcome>
+  readonly save: (
+    role: TeamRole, draft: TeamRoleDraft, confirmed?: readonly TeamRoleDangerousCapability[],
+  ) => Promise<TeamRoleWriteOutcome>
   /**
    * Restore a built-in role's seed content at the revision the page read.
    * @param role - the role as the page read it.
+   * @param confirmed - dangerous capabilities the person confirmed for this reset; absent when none were confirmed.
    * @returns what became of the write.
    */
-  readonly reset: (role: TeamRole) => Promise<TeamRoleWriteOutcome>
+  readonly reset: (role: TeamRole, confirmed?: readonly TeamRoleDangerousCapability[]) => Promise<TeamRoleWriteOutcome>
   /**
    * Mount one role's derived preset again without changing its record.
    * @param role - the role whose preset is remounted.
@@ -90,6 +99,9 @@ export interface TeamRolesInjected {
 /** Stable code the Host reports for a write against a moved revision. */
 const STALE_REVISION = 'TEAM_ROLE_STALE_REVISION'
 
+/** Wire code the Host reports when a write adds dangerous capabilities the request did not name. */
+const CONFIRMATION_REQUIRED = 'team-roles/confirmation-required'
+
 /**
  * Read the code of a rejected Remote call.
  * @param error - the failure the Remote reported.
@@ -97,6 +109,21 @@ const STALE_REVISION = 'TEAM_ROLE_STALE_REVISION'
  */
 function failureCode(error: { readonly code?: string }): string {
   return error.code ?? ''
+}
+
+/**
+ * Read the capabilities a confirmation refusal names.
+ * @param error - the failure the Remote reported under {@link CONFIRMATION_REQUIRED}.
+ * @returns the added capabilities the Host computed, or undefined when the failure carries none.
+ */
+function addedCapabilities(error: { readonly details?: unknown }): readonly TeamRoleDangerousCapability[] | undefined {
+  const details = error.details
+  if (typeof details !== 'object' || details === null) return undefined
+  const added = (details as { readonly added?: unknown }).added
+  if (!Array.isArray(added) || !added.every(item => item === 'readwrite' || item === 'bash' || item === 'web')) {
+    return undefined
+  }
+  return added as readonly TeamRoleDangerousCapability[]
 }
 
 /** Owner of the page's role list and its Remote calls. */
@@ -125,9 +152,12 @@ export class TeamRolesController {
    * Submit one role's fields and fold the outcome into the page state.
    * @param role - the role as the page read it.
    * @param draft - the submitted field values.
+   * @param confirmed - dangerous capabilities the person confirmed for this edit; absent when none were confirmed.
    * @returns what became of the write.
    */
-  async save(role: TeamRole, draft: TeamRoleDraft): Promise<TeamRoleWriteOutcome> {
+  async save(
+    role: TeamRole, draft: TeamRoleDraft, confirmed?: readonly TeamRoleDangerousCapability[],
+  ): Promise<TeamRoleWriteOutcome> {
     this.begin(role)
     const response = await this.ctx.remote.teamRoles.update(role.id, {
       expectedRevision: role.revision,
@@ -135,6 +165,7 @@ export class TeamRolesController {
       description: draft.description,
       instructions: draft.instructions,
       capabilities: draft.capabilities,
+      ...confirmed === undefined ? {} : { confirmAddedCapabilities: confirmed },
     })
     return this.settle(role, response)
   }
@@ -142,11 +173,17 @@ export class TeamRolesController {
   /**
    * Restore one built-in role and fold the outcome into the page state.
    * @param role - the role as the page read it.
+   * @param confirmed - dangerous capabilities the person confirmed for this reset; absent when none were confirmed.
    * @returns what became of the write.
    */
-  async reset(role: TeamRole): Promise<TeamRoleWriteOutcome> {
+  async reset(
+    role: TeamRole, confirmed?: readonly TeamRoleDangerousCapability[],
+  ): Promise<TeamRoleWriteOutcome> {
     this.begin(role)
-    const response = await this.ctx.remote.teamRoles.reset(role.id, { expectedRevision: role.revision })
+    const response = await this.ctx.remote.teamRoles.reset(role.id, {
+      expectedRevision: role.revision,
+      ...confirmed === undefined ? {} : { confirmAddedCapabilities: confirmed },
+    })
     return this.settle(role, response)
   }
 
@@ -180,13 +217,17 @@ export class TeamRolesController {
     })
   }
 
-  /** Adopt a committed role from one write, or report a stale revision or a failure. */
+  /** Adopt a committed role from one write, or report a stale revision, a needed confirmation, or a failure. */
   private settle(role: TeamRole, response: Awaited<ReturnType<TeamRolesRemote['update']>>): TeamRoleWriteOutcome {
     if (!response.ok) {
       if (failureCode(response.error) === STALE_REVISION) {
         const current = this.state.getSnapshot()
         this.state.set({ status: current.status, roles: current.roles, stale: String(role.id) })
         return 'stale'
+      }
+      if (failureCode(response.error) === CONFIRMATION_REQUIRED) {
+        const added = addedCapabilities(response.error)
+        if (added !== undefined && added.length > 0) return { next: 'confirm', added }
       }
       this.fail(role, response.error.message)
       return 'failed'

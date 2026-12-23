@@ -58,8 +58,8 @@ export function apply(ctx: ClientContext): void {
   const face: TeamRolesInjected = {
     hooks: { teamRoles: controller.state },
     reload: () => controller.load(),
-    save: (role, draft) => controller.save(role, draft),
-    reset: role => controller.reset(role),
+    save: (role, draft, confirmed) => controller.save(role, draft, confirmed),
+    reset: (role, confirmed) => controller.reset(role, confirmed),
     retryMount: role => controller.retryMount(role),
   }
   ctx.slots.inject('main', () => ctx.slots.register({

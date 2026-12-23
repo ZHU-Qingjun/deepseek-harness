@@ -6,12 +6,21 @@ import {
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { NS, TeamRolesLocaleKey } from './locales.ts'
 import {
-  type TeamRole, type TeamRoleCapabilities, type TeamRoleDraft, type TeamRolesState, type TeamRoleWriteOutcome,
+  type TeamRole, type TeamRoleCapabilities, type TeamRoleDangerousCapability, type TeamRoleDraft,
+  type TeamRolesState, type TeamRoleWriteOutcome,
 } from './team-roles-controller.ts'
 import css from './TeamRoleCard.module.css'
 
 /** Capabilities a card confirms before it saves them for the first time. */
-type DangerousCapability = 'readwrite' | 'bash' | 'web'
+type DangerousCapability = TeamRoleDangerousCapability
+
+/** What a pending risk confirmation authorizes: one edit draft or one reset. */
+interface PendingConfirmation {
+  /** Whether the confirmed write is the edit form's save or the restore action. */
+  readonly kind: 'save' | 'reset'
+  /** Capabilities the person is asked to confirm. */
+  readonly capabilities: readonly DangerousCapability[]
+}
 
 /** Locale key naming each filesystem capability on a card's tag row. */
 const FILESYSTEM_LABELS: Readonly<Record<TeamRoleCapabilities['filesystem'], TeamRolesLocaleKey>> = {
@@ -65,9 +74,11 @@ export interface TeamRoleCardProps {
   /** Whether a built-in seed defines this role, so it can be restored. */
   readonly builtin: boolean
   /** Submit edited fields. */
-  readonly save: (role: TeamRole, draft: TeamRoleDraft) => Promise<TeamRoleWriteOutcome>
+  readonly save: (
+    role: TeamRole, draft: TeamRoleDraft, confirmed?: readonly TeamRoleDangerousCapability[],
+  ) => Promise<TeamRoleWriteOutcome>
   /** Restore the built-in seed content. */
-  readonly reset: (role: TeamRole) => Promise<TeamRoleWriteOutcome>
+  readonly reset: (role: TeamRole, confirmed?: readonly TeamRoleDangerousCapability[]) => Promise<TeamRoleWriteOutcome>
   /** Mount the derived preset again. */
   readonly retryMount: (role: TeamRole) => Promise<void>
   /** Read every role again after a stale revision. */
@@ -86,7 +97,7 @@ export function TeamRoleCard({ role, state, builtin, save, reset, retryMount, re
   const id = useId()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<TeamRoleDraft>(() => draftOf(role))
-  const [granted, setGranted] = useState<readonly DangerousCapability[] | undefined>(undefined)
+  const [pending, setPending] = useState<PendingConfirmation | undefined>(undefined)
   const [acknowledged, setAcknowledged] = useState(false)
   const [confirmingReset, setConfirmingReset] = useState(false)
   const roleId = String(role.id)
@@ -101,7 +112,7 @@ export function TeamRoleCard({ role, state, builtin, save, reset, retryMount, re
 
   const cancelEdit = useCallback((): void => {
     setEditing(false)
-    setGranted(undefined)
+    setPending(undefined)
     setAcknowledged(false)
   }, [])
 
@@ -141,39 +152,70 @@ export function TeamRoleCard({ role, state, builtin, save, reset, retryMount, re
     setDraft(current => ({ ...current, capabilities: { ...current.capabilities, skills } }))
   }, [])
 
-  const submit = useCallback((): void => {
-    setGranted(undefined)
+  /**
+   * Fold one write outcome: an accepted write leaves the form, and a refusal
+   * that names added capabilities asks the person to confirm them.
+   * @param kind - which write the outcome belongs to.
+   * @param outcome - what the controller reported.
+   */
+  const applyOutcome = useCallback((kind: 'save' | 'reset', outcome: TeamRoleWriteOutcome): void => {
+    if (outcome === 'saved') {
+      setEditing(false)
+      return
+    }
+    if (typeof outcome === 'object') {
+      setAcknowledged(false)
+      setPending({ kind, capabilities: outcome.added })
+    }
+  }, [])
+
+  /**
+   * Submit one edit with the capabilities the person confirmed; absent keeps
+   * the request free of a confirmation list.
+   * @param confirmed - capabilities the pending confirmation authorized.
+   */
+  const submitEdit = useCallback((confirmed: readonly DangerousCapability[] | undefined): void => {
+    setPending(undefined)
     setAcknowledged(false)
-    void save(role, draft).then((outcome) => {
-      if (outcome === 'saved') setEditing(false)
-    })
-  }, [draft, role, save])
+    void save(role, draft, confirmed).then((outcome) => { applyOutcome('save', outcome) })
+  }, [applyOutcome, draft, role, save])
 
   const onSubmit = useCallback((event: { preventDefault: () => void }): void => {
     event.preventDefault()
     const dangerous = newlyDangerous(role.capabilities, draft.capabilities)
     if (dangerous.length === 0) {
-      submit()
+      submitEdit(undefined)
       return
     }
     setAcknowledged(false)
-    setGranted(dangerous)
-  }, [draft.capabilities, role.capabilities, submit])
+    setPending({ kind: 'save', capabilities: dangerous })
+  }, [draft.capabilities, role.capabilities, submitEdit])
 
-  const closeGrant = useCallback((): void => {
-    setGranted(undefined)
+  const closePending = useCallback((): void => {
+    setPending(undefined)
     setAcknowledged(false)
   }, [])
+
+  const confirmPending = useCallback((): void => {
+    if (pending === undefined) return
+    if (pending.kind === 'reset') {
+      setPending(undefined)
+      setAcknowledged(false)
+      void reset(role, pending.capabilities).then((outcome) => { applyOutcome('reset', outcome) })
+      return
+    }
+    submitEdit(pending.capabilities)
+  }, [applyOutcome, pending, reset, role, submitEdit])
 
   const openReset = useCallback((): void => { setConfirmingReset(true) }, [])
   const closeReset = useCallback((): void => { setConfirmingReset(false) }, [])
 
   const confirmReset = useCallback((): void => {
     setConfirmingReset(false)
-    void reset(role).then((outcome) => {
-      if (outcome === 'saved') setEditing(false)
-    })
-  }, [reset, role])
+    // The seed's capabilities belong to the Host; a reset that widens reach
+    // comes back as a confirmation refusal naming exactly what it adds.
+    void reset(role).then((outcome) => { applyOutcome('reset', outcome) })
+  }, [applyOutcome, reset, role])
 
   const retry = useCallback((): void => { void retryMount(role) }, [retryMount, role])
   const reloadRoles = useCallback((): void => { void reload() }, [reload])
@@ -295,11 +337,11 @@ export function TeamRoleCard({ role, state, builtin, save, reset, retryMount, re
       )}
 
       <RiskConfirmation
-        open={granted !== undefined}
+        open={pending !== undefined}
         title={t('risk.title')}
         description={t('risk.body', {
-          name: draft.name,
-          capabilities: (granted ?? []).map(capability => t(`risk.capability.${capability}`)).join(t('risk.separator')),
+          name: pending?.kind === 'reset' ? role.name : draft.name,
+          capabilities: (pending?.capabilities ?? []).map(capability => t(`risk.capability.${capability}`)).join(t('risk.separator')),
         })}
         acknowledgeLabel={t('risk.acknowledge')}
         cancelLabel={t('cancel')}
@@ -308,8 +350,8 @@ export function TeamRoleCard({ role, state, builtin, save, reset, retryMount, re
         acknowledged={acknowledged}
         disabled={busy}
         onAcknowledgedChange={setAcknowledged}
-        onCancel={closeGrant}
-        onConfirm={submit}
+        onCancel={closePending}
+        onConfirm={confirmPending}
       />
       <Modal
         open={confirmingReset}
