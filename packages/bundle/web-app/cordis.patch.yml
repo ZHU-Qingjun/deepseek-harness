@@ -594,6 +594,10 @@
     - id: ui-trajectory
       name: '@deepseek-ai/dsh-client-ui-trajectory'
 
+    # CueFlow panel: a Trae-inspired change-flow view of predicted change points.
+    - id: ui-cue-flow
+      name: '@deepseek-ai/dsh-client-ui-cue-flow'
+
 # ── the agent plane moves behind agent presets ─────────────────────────────
 #
 # Every row below composes what ONE agent contributes to the host registries:
