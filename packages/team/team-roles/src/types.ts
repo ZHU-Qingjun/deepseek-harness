@@ -41,6 +41,38 @@ export interface TeamRoleCapabilities {
   readonly model?: string
 }
 
+/** A capability whose grant widens what an agent of the role can change. */
+export type TeamRoleDangerousCapability = 'readwrite' | 'bash' | 'web'
+
+/**
+ * The dangerous capabilities a capability set grants: `readwrite` files,
+ * shell commands, and web access. `skills` and `model` stay out because a
+ * skill catalog grants no mutation and a model choice changes no reach.
+ * @param capabilities - the switches a record carries or would carry.
+ * @returns the dangerous capabilities, in a stable order.
+ */
+export function teamRoleDangerousCapabilities(capabilities: TeamRoleCapabilities): TeamRoleDangerousCapability[] {
+  const dangerous: TeamRoleDangerousCapability[] = []
+  if (capabilities.filesystem === 'readwrite') dangerous.push('readwrite')
+  if (capabilities.bash) dangerous.push('bash')
+  if (capabilities.web) dangerous.push('web')
+  return dangerous
+}
+
+/**
+ * The dangerous capabilities one capability set grants that another does not.
+ * @param stored - the switches the stored record holds.
+ * @param committed - the switches the write would commit.
+ * @returns the capabilities the write adds, in a stable order.
+ */
+export function addedDangerousCapabilities(
+  stored: TeamRoleCapabilities,
+  committed: TeamRoleCapabilities,
+): TeamRoleDangerousCapability[] {
+  const before = teamRoleDangerousCapabilities(stored)
+  return teamRoleDangerousCapabilities(committed).filter(capability => !before.includes(capability))
+}
+
 /** One stored role: the single source a `role-<id>` preset is derived from. */
 export interface TeamRoleRecord {
   /** Stable identity; the stored key repeats it so a moved record cannot be misread. */
@@ -77,10 +109,26 @@ export interface TeamRoleUpdate {
   readonly instructions?: string
   /** Replacement capability switches; omitted keeps the stored switches. */
   readonly capabilities?: TeamRoleCapabilities
+  /** Dangerous capabilities the caller confirms this edit adds; absent when it adds none. */
+  readonly confirmAddedCapabilities?: readonly TeamRoleDangerousCapability[]
 }
 
 /** Compare-and-set precondition of a reset to the built-in seed. */
 export interface TeamRoleReset {
   /** Revision the caller read; a different stored revision rejects the reset. */
   readonly expectedRevision: number
+  /** Dangerous capabilities the caller confirms this reset adds; absent when it adds none. */
+  readonly confirmAddedCapabilities?: readonly TeamRoleDangerousCapability[]
+}
+
+declare module '@deepseek-ai/dsh-typert-protocol' {
+  interface RemoteErrorDetailsMap {
+    /** A role write would add dangerous capabilities the request did not name in `confirmAddedCapabilities`. */
+    'team-roles/confirmation-required': {
+      /** Dangerous capabilities the write adds, which the request had to name exactly. */
+      readonly added: readonly TeamRoleDangerousCapability[]
+      /** Dangerous capabilities the request named, in the order it named them; empty when it named none. */
+      readonly confirmed: readonly TeamRoleDangerousCapability[]
+    }
+  }
 }

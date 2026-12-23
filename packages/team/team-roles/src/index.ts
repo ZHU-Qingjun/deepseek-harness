@@ -8,21 +8,25 @@
  */
 
 import { Context, Service } from '@deepseek-ai/cordis'
-import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import { BUILT_IN_TEAM_ROLES, seedRole } from './defaults.ts'
 import { compileRolePreset, roleIdOfPreset, rolePresetId } from './compiler.ts'
-import { TEAM_ROLE_NOT_FOUND, TEAM_ROLE_RECORD_INVALID, TEAM_ROLE_STALE_REVISION, TeamRoleError } from './error.ts'
+import { TEAM_ROLE_CONFIRMATION_REQUIRED, TEAM_ROLE_NOT_FOUND, TEAM_ROLE_RECORD_INVALID, TEAM_ROLE_STALE_REVISION, TeamRoleError } from './error.ts'
 import { teamRoleDomainSpec } from './spec.ts'
-import type { TeamRoleId, TeamRoleRecord, TeamRoleReset, TeamRoleUpdate, TeamRoleView } from './types.ts'
+import { addedDangerousCapabilities } from './types.ts'
+import type {
+  TeamRoleCapabilities, TeamRoleDangerousCapability, TeamRoleId, TeamRoleRecord, TeamRoleReset, TeamRoleUpdate,
+  TeamRoleView,
+} from './types.ts'
 
 export { BUILT_IN_TEAM_ROLES, seedRole } from './defaults.ts'
 export { compileRolePreset, roleIdOfPreset, rolePresetId } from './compiler.ts'
-export { TEAM_ROLE_NOT_FOUND, TEAM_ROLE_RECORD_INVALID, TEAM_ROLE_STALE_REVISION, TeamRoleError } from './error.ts'
+export { TEAM_ROLE_CONFIRMATION_REQUIRED, TEAM_ROLE_NOT_FOUND, TEAM_ROLE_RECORD_INVALID, TEAM_ROLE_STALE_REVISION, TeamRoleError } from './error.ts'
 export { teamRoleCapabilities, teamRoleDomainSpec, teamRoleRecord } from './spec.ts'
 export type * from './types.ts'
-export { TeamRoleId } from './types.ts'
+export { addedDangerousCapabilities, TeamRoleId, teamRoleDangerousCapabilities } from './types.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -50,6 +54,36 @@ function staleRevision(id: string, current: number, expected: number): TeamRoleE
   return new TeamRoleError(
     `team role '${id}' is at revision ${String(current)}; the request expects ${String(expected)}`,
     TEAM_ROLE_STALE_REVISION,
+  )
+}
+
+/**
+ * Refuse a write that adds dangerous capabilities the request did not name
+ * exactly. A missing list, an extra name, a duplicate, or a stale dialog's
+ * list all fail with `team-roles/confirmation-required`, whose details carry
+ * the computed `added` set beside what the request named.
+ * @param id - the role being written.
+ * @param stored - the capability switches the stored record holds.
+ * @param committed - the capability switches the write would commit.
+ * @param confirmed - capabilities the request named, or undefined when it named none.
+ */
+function assertConfirmation(
+  id: string,
+  stored: TeamRoleCapabilities,
+  committed: TeamRoleCapabilities,
+  confirmed: readonly TeamRoleDangerousCapability[] | undefined,
+): void {
+  const added = addedDangerousCapabilities(stored, committed)
+  const named = confirmed ?? []
+  const unique = new Set(named)
+  const exact = unique.size === named.length && named.length === added.length
+    && added.every(capability => unique.has(capability))
+  if (exact) return
+  throw new RemoteError(
+    TEAM_ROLE_CONFIRMATION_REQUIRED,
+    `team role '${id}' adds dangerous capabilities [${added.join(', ')}]; `
+      + `the request confirms [${named.join(', ')}]`,
+    { added, confirmed: named },
   )
 }
 
@@ -108,7 +142,10 @@ export class TeamRoleRegistry extends TypertRemoteService {
    * @param teamRole - the role to edit.
    * @param request - revision the caller read, plus the fields to replace.
    * @returns the committed record beside its remounted preset state.
-   * @throws {@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` for an unknown role and `TEAM_ROLE_STALE_REVISION` for a stale precondition.
+   * @throws {@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` for an unknown role and
+   * `TEAM_ROLE_STALE_REVISION` for a stale precondition; `RemoteError`
+   * `team-roles/confirmation-required` when the edit adds dangerous
+   * capabilities the request did not name exactly.
    */
   @Remote('update')
   update(teamRole: TeamRoleId, request: TeamRoleUpdate): Promise<TeamRoleView> {
@@ -119,7 +156,7 @@ export class TeamRoleRegistry extends TypertRemoteService {
         description: request.description ?? current.description,
         instructions: request.instructions ?? current.instructions,
         capabilities: request.capabilities ?? current.capabilities,
-      }))
+      }), request.confirmAddedCapabilities)
       await this.remount(record)
       return this.viewOf(record)
     })
@@ -127,11 +164,16 @@ export class TeamRoleRegistry extends TypertRemoteService {
 
   /**
    * Restore one built-in role's seed content and remount its preset. A stale
-   * revision rejects the reset before anything is written.
+   * revision rejects the reset before anything is written. Restoring a seed
+   * that grants more than the stored record needs the same confirmation as an
+   * edit that adds those capabilities.
    * @param teamRole - the role to restore.
-   * @param request - revision the caller read.
+   * @param request - revision the caller read, plus any confirmed dangerous capabilities.
    * @returns the restored record beside its remounted preset state.
-   * @throws {@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` without a built-in seed, `TEAM_ROLE_STALE_REVISION` when the precondition is stale.
+   * @throws {@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` without a built-in
+   * seed, `TEAM_ROLE_STALE_REVISION` when the precondition is stale;
+   * `RemoteError` `team-roles/confirmation-required` when the reset adds
+   * dangerous capabilities the request did not name exactly.
    */
   @Remote('reset')
   reset(teamRole: TeamRoleId, request: TeamRoleReset): Promise<TeamRoleView> {
@@ -140,7 +182,7 @@ export class TeamRoleRegistry extends TypertRemoteService {
       if (seed === undefined) {
         throw new TeamRoleError(`no built-in seed defines team role '${teamRole}'`, TEAM_ROLE_NOT_FOUND)
       }
-      const record = await this.writeRole(teamRole, request.expectedRevision, () => seed)
+      const record = await this.writeRole(teamRole, request.expectedRevision, () => seed, request.confirmAddedCapabilities)
       await this.remount(record)
       return this.viewOf(record)
     })
@@ -193,16 +235,21 @@ export class TeamRoleRegistry extends TypertRemoteService {
   }
 
   /**
-   * Compare-and-set one record inside the role's serial slot.
+   * Compare-and-set one record inside the role's serial slot. The revision and
+   * the dangerous-capability confirmation both run on the domain's write
+   * chain, so a rejected write leaves the stored record and its revision as
+   * they were.
    * @param teamRole - role identity.
    * @param expectedRevision - revision the caller read.
    * @param next - the replacement content, derived from the stored record at its slot.
+   * @param confirmed - dangerous capabilities the request named, or undefined when it named none.
    * @returns the committed record.
    */
   private async writeRole(
     teamRole: TeamRoleId,
     expectedRevision: number,
     next: (current: TeamRoleRecord) => Omit<TeamRoleRecord, 'id' | 'revision'>,
+    confirmed: readonly TeamRoleDangerousCapability[] | undefined,
   ): Promise<TeamRoleRecord> {
     const table = this.requireTable()
     if (table.get(teamRole) === undefined) {
@@ -213,8 +260,10 @@ export class TeamRoleRegistry extends TypertRemoteService {
       if (stored.revision !== expectedRevision) {
         throw staleRevision(teamRole, stored.revision, expectedRevision)
       }
+      const content = next(stored)
+      assertConfirmation(teamRole, stored.capabilities, content.capabilities, confirmed)
       return {
-        ...next(stored),
+        ...content,
         id: stored.id,
         revision: stored.revision + 1,
       }

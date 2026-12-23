@@ -1,7 +1,10 @@
 /** Role records: seeding, restart, compare-and-set edits, derived presets, reset, and recovery. */
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { TEAM_ROLE_NOT_FOUND, TEAM_ROLE_RECORD_INVALID, TEAM_ROLE_STALE_REVISION, TeamRoleId } from '../src/index.ts'
+import {
+  TEAM_ROLE_CONFIRMATION_REQUIRED, TEAM_ROLE_NOT_FOUND, TEAM_ROLE_RECORD_INVALID, TEAM_ROLE_STALE_REVISION,
+  TeamRoleId,
+} from '../src/index.ts'
 import { BUILT_IN_TEAM_ROLES } from '../src/defaults.ts'
 import { harness, rowModules, type Harness } from './harness.ts'
 
@@ -168,7 +171,10 @@ describe('reset', () => {
       expectedRevision: 1, name: 'Implementer', instructions: 'Different.',
       capabilities: { filesystem: 'none', bash: false, web: false, skills: false },
     })
-    const restored = await ctx.teamRoles.reset(DEVELOPER, { expectedRevision: 2 })
+    const restored = await ctx.teamRoles.reset(DEVELOPER, {
+      expectedRevision: 2,
+      confirmAddedCapabilities: ['readwrite', 'bash', 'web'],
+    })
     expect(restored).toMatchObject({ name: 'Developer', revision: 3 })
     expect(restored.instructions).toBe(BUILT_IN_TEAM_ROLES[2]?.instructions)
     expect(restored.capabilities).toEqual(BUILT_IN_TEAM_ROLES[2]?.capabilities)
@@ -181,6 +187,123 @@ describe('reset', () => {
     await expect(ctx.teamRoles.reset(TeamRoleId('missing'), { expectedRevision: 1 }))
       .rejects.toMatchObject({ code: TEAM_ROLE_NOT_FOUND })
     await expect(ctx.teamRoles.reset(TeamRoleId('missing'), { expectedRevision: 1 })).rejects.toThrow(/no built-in seed/)
+  })
+})
+
+describe('dangerous capability confirmation', () => {
+  const NARROW = { filesystem: 'read', bash: false, web: false, skills: true } as const
+  const WIDE = { filesystem: 'readwrite', bash: true, web: true, skills: true } as const
+
+  /** One booted composition with `developer` narrowed to no dangerous capability. */
+  async function narrowDeveloper(): Promise<Harness> {
+    const item = await boot()
+    await item.ctx.teamRoles.update(DEVELOPER, { expectedRevision: 1, capabilities: NARROW })
+    return item
+  }
+
+  it('refuses an edit that adds a dangerous capability without the confirmation, naming what it adds', async () => {
+    const item = await narrowDeveloper()
+    const rejected = await item.ctx.teamRoles.update(DEVELOPER, {
+      expectedRevision: 2,
+      capabilities: { ...NARROW, bash: true },
+    }).then(() => undefined, (error: unknown) => error)
+    expect(rejected).toMatchObject({
+      code: TEAM_ROLE_CONFIRMATION_REQUIRED,
+      details: { added: ['bash'], confirmed: [] },
+    })
+    expect((rejected as Error).message).toContain('bash')
+    expect(stored(item.pool, 'developer')).toMatchObject({ revision: 2, capabilities: NARROW })
+  })
+
+  it('accepts the edit when the confirmation names exactly the added capabilities', async () => {
+    const item = await narrowDeveloper()
+    const updated = await item.ctx.teamRoles.update(DEVELOPER, {
+      expectedRevision: 2,
+      capabilities: WIDE,
+      confirmAddedCapabilities: ['readwrite', 'bash', 'web'],
+    })
+    expect(updated).toMatchObject({ revision: 3, capabilities: WIDE })
+    expect(updated.broken).toBeUndefined()
+  })
+
+  it('names every added capability in its details when none or only some are confirmed', async () => {
+    const item = await narrowDeveloper()
+    const none = await item.ctx.teamRoles.update(DEVELOPER, { expectedRevision: 2, capabilities: WIDE })
+      .then(() => undefined, (error: unknown) => error)
+    expect(none).toMatchObject({
+      code: TEAM_ROLE_CONFIRMATION_REQUIRED,
+      details: { added: ['readwrite', 'bash', 'web'], confirmed: [] },
+    })
+    const partial = await item.ctx.teamRoles.update(DEVELOPER, {
+      expectedRevision: 2, capabilities: WIDE, confirmAddedCapabilities: ['bash'],
+    }).then(() => undefined, (error: unknown) => error)
+    expect(partial).toMatchObject({
+      code: TEAM_ROLE_CONFIRMATION_REQUIRED,
+      details: { added: ['readwrite', 'bash', 'web'], confirmed: ['bash'] },
+    })
+    expect(stored(item.pool, 'developer')).toMatchObject({ revision: 2 })
+  })
+
+  it('accepts a list naming a capability the edit did not add, a duplicate, or a stale list only as a refusal', async () => {
+    const item = await narrowDeveloper()
+    const extra = await item.ctx.teamRoles.update(DEVELOPER, {
+      expectedRevision: 2,
+      capabilities: { ...NARROW, bash: true },
+      confirmAddedCapabilities: ['bash', 'web'],
+    }).then(() => undefined, (error: unknown) => error)
+    expect(extra).toMatchObject({ code: TEAM_ROLE_CONFIRMATION_REQUIRED })
+    const duplicate = await item.ctx.teamRoles.update(DEVELOPER, {
+      expectedRevision: 2,
+      capabilities: { ...NARROW, bash: true },
+      confirmAddedCapabilities: ['bash', 'bash'],
+    }).then(() => undefined, (error: unknown) => error)
+    expect(duplicate).toMatchObject({ code: TEAM_ROLE_CONFIRMATION_REQUIRED })
+    const stale = await item.ctx.teamRoles.update(DEVELOPER, {
+      expectedRevision: 2,
+      capabilities: NARROW,
+      confirmAddedCapabilities: ['bash'],
+    }).then(() => undefined, (error: unknown) => error)
+    expect(stale).toMatchObject({ code: TEAM_ROLE_CONFIRMATION_REQUIRED, details: { added: [], confirmed: ['bash'] } })
+    expect(stored(item.pool, 'developer')).toMatchObject({ revision: 2 })
+  })
+
+  it('accepts edits that lower or keep the dangerous set and edits that change text only', async () => {
+    const { ctx, pool } = await boot()
+    // Keeping every dangerous capability and changing text needs no confirmation.
+    const kept = await ctx.teamRoles.update(DEVELOPER, {
+      expectedRevision: 1, name: 'Implementer', description: 'Implements.', instructions: 'Do it.',
+    })
+    expect(kept.revision).toBe(2)
+    // Lowering each switch needs no confirmation either.
+    const lowered = await ctx.teamRoles.update(DEVELOPER, { expectedRevision: 2, capabilities: NARROW })
+    expect(lowered).toMatchObject({ revision: 3, capabilities: NARROW })
+    // `skills` and `model` are not dangerous, so granting them needs none.
+    const nonDangerous = await ctx.teamRoles.update(DEVELOPER, {
+      expectedRevision: 3,
+      capabilities: { ...NARROW, skills: false, model: 'fast' },
+    })
+    expect(nonDangerous).toMatchObject({ revision: 4, capabilities: { ...NARROW, skills: false, model: 'fast' } })
+    expect(stored(pool, 'developer')).toMatchObject({ revision: 4 })
+  })
+
+  it('covers reset: restoring a seed that widens the set needs the confirmation, narrowing does not', async () => {
+    const item = await narrowDeveloper()
+    const refused = await item.ctx.teamRoles.reset(DEVELOPER, { expectedRevision: 2 })
+      .then(() => undefined, (error: unknown) => error)
+    expect(refused).toMatchObject({
+      code: TEAM_ROLE_CONFIRMATION_REQUIRED,
+      details: { added: ['readwrite', 'bash', 'web'], confirmed: [] },
+    })
+    expect(stored(item.pool, 'developer')).toMatchObject({ revision: 2, capabilities: NARROW })
+
+    const restored = await item.ctx.teamRoles.reset(DEVELOPER, {
+      expectedRevision: 2, confirmAddedCapabilities: ['readwrite', 'bash', 'web'],
+    })
+    expect(restored).toMatchObject({ revision: 3, capabilities: WIDE })
+
+    // A second reset keeps the seed's set, so no confirmation is needed.
+    const kept = await item.ctx.teamRoles.reset(DEVELOPER, { expectedRevision: 3 })
+    expect(kept.revision).toBe(4)
   })
 })
 

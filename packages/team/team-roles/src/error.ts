@@ -23,3 +23,12 @@ export const TEAM_ROLE_NOT_FOUND = 'TEAM_ROLE_NOT_FOUND'
 
 /** A stored record contradicts the domain it loads from. */
 export const TEAM_ROLE_RECORD_INVALID = 'TEAM_ROLE_RECORD_INVALID'
+
+/**
+ * Wire code of the failure a role write raises when it would add dangerous
+ * capabilities the request did not name exactly. The thrown value is a
+ * `RemoteError` carrying `added` and `confirmed` in its details; this constant
+ * names that code for callers and tests, and the text happens to equal the
+ * proposal's original `TEAM_ROLE_CONFIRMATION_REQUIRED` symbol.
+ */
+export const TEAM_ROLE_CONFIRMATION_REQUIRED = 'team-roles/confirmation-required'
