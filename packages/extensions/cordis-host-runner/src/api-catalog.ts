@@ -5626,14 +5626,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Replace the submitted fields of one role and remount its preset. A stale revision rejects the edit before anything is written.',
         parameters: [{ name: 'teamRole', description: 'the role to edit.' }, { name: 'request', description: 'revision the caller read, plus the fields to replace.' }],
         returns: 'the committed record beside its remounted preset state.',
-        throws: ['{@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` for an unknown role and `TEAM_ROLE_STALE_REVISION` for a stale precondition.'],
+        throws: ['{@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` for an unknown role and `TEAM_ROLE_STALE_REVISION` for a stale precondition; `RemoteError` `team-roles/confirmation-required` when the edit adds dangerous capabilities the request did not name exactly.'],
       },
       {
         signature: '@Remote(\'reset\') reset(teamRole: TeamRoleId, request: TeamRoleReset): Promise<TeamRoleView>',
-        description: 'Restore one built-in role\'s seed content and remount its preset. A stale revision rejects the reset before anything is written.',
-        parameters: [{ name: 'teamRole', description: 'the role to restore.' }, { name: 'request', description: 'revision the caller read.' }],
+        description: 'Restore one built-in role\'s seed content and remount its preset. A stale revision rejects the reset before anything is written. Restoring a seed that grants more than the stored record needs the same confirmation as an edit that adds those capabilities.',
+        parameters: [{ name: 'teamRole', description: 'the role to restore.' }, { name: 'request', description: 'revision the caller read, plus any confirmed dangerous capabilities.' }],
         returns: 'the restored record beside its remounted preset state.',
-        throws: ['{@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` without a built-in seed, `TEAM_ROLE_STALE_REVISION` when the precondition is stale.'],
+        throws: ['{@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` without a built-in seed, `TEAM_ROLE_STALE_REVISION` when the precondition is stale; `RemoteError` `team-roles/confirmation-required` when the reset adds dangerous capabilities the request did not name exactly.'],
       },
       {
         signature: '@Remote(\'retryPreset\') retryPreset(teamRole: TeamRoleId): Promise<TeamRoleView | undefined>',
@@ -13464,6 +13464,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TeamRoleCapabilities {\n    readonly filesystem: TeamRoleFilesystem;\n    readonly bash: boolean;\n    readonly web: boolean;\n    readonly skills: boolean;\n    readonly model?: string;\n}',
   },
   {
+    name: 'TeamRoleDangerousCapability',
+    declaration: 'export type TeamRoleDangerousCapability = \'readwrite\' | \'bash\' | \'web\';',
+  },
+  {
     name: 'TeamRoleFilesystem',
     declaration: 'export type TeamRoleFilesystem = \'none\' | \'read\' | \'readwrite\';',
   },
@@ -13477,11 +13481,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TeamRoleReset',
-    declaration: 'export interface TeamRoleReset {\n    readonly expectedRevision: number;\n}',
+    declaration: 'export interface TeamRoleReset {\n    readonly expectedRevision: number;\n    readonly confirmAddedCapabilities?: readonly TeamRoleDangerousCapability[];\n}',
   },
   {
     name: 'TeamRoleUpdate',
-    declaration: 'export interface TeamRoleUpdate {\n    readonly expectedRevision: number;\n    readonly name?: string;\n    readonly description?: string;\n    readonly instructions?: string;\n    readonly capabilities?: TeamRoleCapabilities;\n}',
+    declaration: 'export interface TeamRoleUpdate {\n    readonly expectedRevision: number;\n    readonly name?: string;\n    readonly description?: string;\n    readonly instructions?: string;\n    readonly capabilities?: TeamRoleCapabilities;\n    readonly confirmAddedCapabilities?: readonly TeamRoleDangerousCapability[];\n}',
   },
   {
     name: 'TeamRoleView',

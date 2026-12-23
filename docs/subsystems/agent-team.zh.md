@@ -97,7 +97,7 @@ interface TeamTaskSnapshot {
 
 ## 角色
 
-团队角色是一条持久记录，其 agent 所运行的 preset 由它派生。[`team-roles` 包](../../packages/team/team-roles/README.zh.md)拥有 `team_roles` 域（版本 1，一张以角色 id 为键的 `roles` 表）和 `ctx.teamRoles` 服务。记录包含 `id`、`revision`、`name`、`description`、`instructions`，以及能力开关 `filesystem`、`bash`、`web`、`skills` 和 `model`。内置角色为 `requirements`、`designer`、`developer` 和 `tester`。缺失的内置角色在启动时写入一次，已被编辑的记录不会被种子覆盖，`reset` 在同样的 compare-and-set 规则下写回种子内容。编辑或重置所指的修订与当前存储的修订不一致时，在写入任何内容之前以 `TEAM_ROLE_STALE_REVISION` 失败。
+团队角色是一条持久记录，其 agent 所运行的 preset 由它派生。[`team-roles` 包](../../packages/team/team-roles/README.zh.md)拥有 `team_roles` 域（版本 1，一张以角色 id 为键的 `roles` 表）和 `ctx.teamRoles` 服务。记录包含 `id`、`revision`、`name`、`description`、`instructions`，以及能力开关 `filesystem`、`bash`、`web`、`skills` 和 `model`。内置角色为 `requirements`、`designer`、`developer` 和 `tester`。缺失的内置角色在启动时写入一次，已被编辑的记录不会被种子覆盖，`reset` 在同样的 compare-and-set 规则下写回种子内容。编辑或重置所指的修订与当前存储的修订不一致时，在写入任何内容之前以 `TEAM_ROLE_STALE_REVISION` 失败。新增危险能力——`filesystem: 'readwrite'`、`bash: true` 或 `web: true`——的写入必须在 `confirmAddedCapabilities` 中恰好列出新增的能力，否则以 `team-roles/confirmation-required` 失败且不写入任何内容。该决策由[Agent Note](../../.agents/notes/implemented/feature/2026-12-18-role-danger-capability-confirmation.zh.md)负责。
 
 每条记录编译为 agent preset `role-<id>`：角色说明作为 persona 前缀，加上 agent instructions、时间上下文、压缩、待办跟踪、subagent 控制，以及其开关所选择的文件系统、shell、web 和 skill 行。该 preset 带有 `internal: true`，因此 Session 的 preset 名册会省略它，而 `resolve` 与 `readDocument` 仍可读取其组合。Session 名册因此只提供由人选择的 preset。
 
@@ -265,17 +265,25 @@ Durable team role registry. Startup opens the `team_roles` domain, rejects a sto
  * @param teamRole - the role to edit.
  * @param request - revision the caller read, plus the fields to replace.
  * @returns the committed record beside its remounted preset state.
- * @throws {@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` for an unknown role and `TEAM_ROLE_STALE_REVISION` for a stale precondition.
+ * @throws {@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` for an unknown role and
+ * `TEAM_ROLE_STALE_REVISION` for a stale precondition; `RemoteError`
+ * `team-roles/confirmation-required` when the edit adds dangerous
+ * capabilities the request did not name exactly.
  */
 @Remote('update') update(teamRole: TeamRoleId, request: TeamRoleUpdate): Promise<TeamRoleView>
 
 /**
  * Restore one built-in role's seed content and remount its preset. A stale
- * revision rejects the reset before anything is written.
+ * revision rejects the reset before anything is written. Restoring a seed
+ * that grants more than the stored record needs the same confirmation as an
+ * edit that adds those capabilities.
  * @param teamRole - the role to restore.
- * @param request - revision the caller read.
+ * @param request - revision the caller read, plus any confirmed dangerous capabilities.
  * @returns the restored record beside its remounted preset state.
- * @throws {@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` without a built-in seed, `TEAM_ROLE_STALE_REVISION` when the precondition is stale.
+ * @throws {@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` without a built-in
+ * seed, `TEAM_ROLE_STALE_REVISION` when the precondition is stale;
+ * `RemoteError` `team-roles/confirmation-required` when the reset adds
+ * dangerous capabilities the request did not name exactly.
  */
 @Remote('reset') reset(teamRole: TeamRoleId, request: TeamRoleReset): Promise<TeamRoleView>
 

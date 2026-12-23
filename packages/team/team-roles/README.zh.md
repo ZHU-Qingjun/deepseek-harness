@@ -52,6 +52,8 @@ kind: "package-reference"
 
 编辑或重置是一次事务。在角色的串行槽内，记录先按 `revision` 做 compare-and-set 写入——`expectedRevision` 不符时以 `TEAM_ROLE_STALE_REVISION` 失败且不写入任何内容——之后才替换编译出的 preset：上一修订卸载，新修订挂载，并记录其激活诊断。挂载失败不会回滚记录；角色视图在此期间报告 `broken`，直到 `retryPreset` 重新挂载。`ready(presetId)` 等待进行中的重挂载，派发方因此在编辑落定后挂载。
 
+扩大权限范围的写入必须带上人的确认。在提交记录之前，服务会比较存储记录与本次写入将要提交的记录的 dangerous 能力集合：该集合为 `filesystem: 'readwrite'`、`bash: true` 与 `web: true`。`skills` 与 `model` 不在其中，因为读取技能目录不带来变更、模型选择也不改变可达范围。当集合变大时，`update` 与 `reset` 要求 `confirmAddedCapabilities` 恰好列出新增的能力——缺失列表、多写一个名字、重复的名字或过期对话框的列表都会以 `team-roles/confirmation-required`（一个 `RemoteError`，details 携带 `added` 与 `confirmed`）失败，且记录的 `revision` 保持不变。降低或保持该集合、或只改 `name`、`description`、`instructions`，都无需确认。导出常量 `TEAM_ROLE_CONFIRMATION_REQUIRED` 正是这个 wire code 的名字。规则在服务端，客户端对话框只是调用方之一：Host 调用方或将来的模型工具都无法在不列出新增能力的情况下扩大范围。
+
 编译器是记录的纯函数。基础行为每个角色 agent 提供相同的上下文——角色说明作为 persona 前缀、agent instructions、时间上下文、压缩、待办跟踪、subagent 控制——能力开关选择其余的行。
 
 | 源码 | 职责 |

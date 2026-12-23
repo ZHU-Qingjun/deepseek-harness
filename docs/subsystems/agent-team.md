@@ -97,7 +97,7 @@ With `autoBlockOnApproval` enabled, the waiting owner's in-progress tasks are re
 
 ## Roles
 
-A team role is a durable record, and the preset its agent runs under is derived from it. The [`team-roles` package](../../packages/team/team-roles/README.md) owns the `team_roles` domain — version 1, one `roles` table keyed by role id — and the `ctx.teamRoles` service. A record holds `id`, `revision`, `name`, `description`, `instructions`, and the capability switches `filesystem`, `bash`, `web`, `skills`, and `model`. The built-in roles are `requirements`, `designer`, `developer`, and `tester`. A missing built-in role is seeded once at startup, an edited record is never replaced by its seed, and `reset` writes the seed content back under the same compare-and-set rule. An edit or reset that names a stored revision other than the current one fails with `TEAM_ROLE_STALE_REVISION` before anything is written.
+A team role is a durable record, and the preset its agent runs under is derived from it. The [`team-roles` package](../../packages/team/team-roles/README.md) owns the `team_roles` domain — version 1, one `roles` table keyed by role id — and the `ctx.teamRoles` service. A record holds `id`, `revision`, `name`, `description`, `instructions`, and the capability switches `filesystem`, `bash`, `web`, `skills`, and `model`. The built-in roles are `requirements`, `designer`, `developer`, and `tester`. A missing built-in role is seeded once at startup, an edited record is never replaced by its seed, and `reset` writes the seed content back under the same compare-and-set rule. An edit or reset that names a stored revision other than the current one fails with `TEAM_ROLE_STALE_REVISION` before anything is written. A write that adds a dangerous capability — `filesystem: 'readwrite'`, `bash: true`, or `web: true` — must name exactly the added capabilities in `confirmAddedCapabilities`; otherwise it fails with `team-roles/confirmation-required` and writes nothing. The [Agent Note](../../.agents/notes/implemented/feature/2026-12-18-role-danger-capability-confirmation.md) owns that decision.
 
 Each record compiles into the agent preset `role-<id>`: the role instructions as the persona prefix, agent instructions, time context, compaction, todo tracking, subagent controls, and the filesystem, shell, web, and skill rows its switches select. The preset carries `internal: true`, so a Session's preset roster omits it while `resolve` and `readDocument` still read its composition. The session roster therefore offers only presets a person selects.
 
@@ -265,17 +265,25 @@ Durable team role registry. Startup opens the `team_roles` domain, rejects a sto
  * @param teamRole - the role to edit.
  * @param request - revision the caller read, plus the fields to replace.
  * @returns the committed record beside its remounted preset state.
- * @throws {@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` for an unknown role and `TEAM_ROLE_STALE_REVISION` for a stale precondition.
+ * @throws {@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` for an unknown role and
+ * `TEAM_ROLE_STALE_REVISION` for a stale precondition; `RemoteError`
+ * `team-roles/confirmation-required` when the edit adds dangerous
+ * capabilities the request did not name exactly.
  */
 @Remote('update') update(teamRole: TeamRoleId, request: TeamRoleUpdate): Promise<TeamRoleView>
 
 /**
  * Restore one built-in role's seed content and remount its preset. A stale
- * revision rejects the reset before anything is written.
+ * revision rejects the reset before anything is written. Restoring a seed
+ * that grants more than the stored record needs the same confirmation as an
+ * edit that adds those capabilities.
  * @param teamRole - the role to restore.
- * @param request - revision the caller read.
+ * @param request - revision the caller read, plus any confirmed dangerous capabilities.
  * @returns the restored record beside its remounted preset state.
- * @throws {@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` without a built-in seed, `TEAM_ROLE_STALE_REVISION` when the precondition is stale.
+ * @throws {@link TeamRoleError} `TEAM_ROLE_NOT_FOUND` without a built-in
+ * seed, `TEAM_ROLE_STALE_REVISION` when the precondition is stale;
+ * `RemoteError` `team-roles/confirmation-required` when the reset adds
+ * dangerous capabilities the request did not name exactly.
  */
 @Remote('reset') reset(teamRole: TeamRoleId, request: TeamRoleReset): Promise<TeamRoleView>
 
