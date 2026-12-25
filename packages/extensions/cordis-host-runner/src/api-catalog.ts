@@ -5650,6 +5650,129 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'teamWorkspaces',
+    summary: 'Durable team workspace registry.',
+    description: 'Durable team workspace registry. Each workspace is one record holding the assistant, the functional members, the flows, and the norms; every write is a compare-and-set on the workspace revision, so a stale caller is rejected before anything is stored.',
+    methods: [
+      {
+        signature: '@Remote(\'list\') list(): Promise<TeamWorkspaceView[]>',
+        description: 'Every stored workspace, in id order.',
+        parameters: [],
+        returns: 'each workspace beside the time it last changed.',
+      },
+      {
+        signature: '@Remote(\'get\') get(workspaceId: TeamWorkspaceId): Promise<TeamWorkspaceView | undefined>',
+        description: 'Read one workspace.',
+        parameters: [{ name: 'workspaceId', description: 'the workspace to read.' }],
+        returns: 'the workspace and the time it last changed.',
+        throws: ['{@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown workspace.'],
+      },
+      {
+        signature: '@Remote(\'create\') async create(name: string, goal: string): Promise<TeamWorkspaceView>',
+        description: 'Create one workspace with a team assistant and no functional members or flows yet.',
+        parameters: [{ name: 'name', description: 'display name of the new team.' }, { name: 'goal', description: 'one sentence describing what the team is for.' }],
+        returns: 'the created workspace under its new identity.',
+      },
+      {
+        signature: '@Remote(\'update\') update(workspaceId: TeamWorkspaceId, draft: TeamWorkspaceDraft): Promise<TeamWorkspaceView>',
+        description: 'Replace the workspace\'s own fields, keeping its members and flows.',
+        parameters: [{ name: 'workspaceId', description: 'the workspace to edit.' }, { name: 'draft', description: 'revision the caller read, plus the fields to replace.' }],
+        returns: 'the committed workspace.',
+        throws: ['{@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown workspace and `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.'],
+      },
+      {
+        signature: '@Remote(\'addMember\') addMember(workspaceId: TeamWorkspaceId, add: TeamMemberDraftAdd): Promise<TeamWorkspaceView>',
+        description: 'Add one functional member to a workspace\'s roster.',
+        parameters: [{ name: 'workspaceId', description: 'the workspace to add to.' }, { name: 'add', description: 'revision the caller read and the new member\'s name, summary, and role.' }],
+        returns: 'the committed workspace.',
+        throws: ['{@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown workspace and `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.'],
+      },
+      {
+        signature: '@Remote(\'updateMember\') updateMember(workspaceId: TeamWorkspaceId, memberId: TeamMemberId, draft: TeamMemberDraft): Promise<TeamWorkspaceView>',
+        description: 'Replace the submitted fields of one member, assistant or functional.',
+        parameters: [{ name: 'workspaceId', description: 'the workspace holding the member.' }, { name: 'memberId', description: 'the member to edit.' }, { name: 'draft', description: 'revision the caller read, plus the fields to replace.' }],
+        returns: 'the committed workspace.',
+        throws: ['{@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown workspace, `TEAM_WORKSPACE_MEMBER_NOT_FOUND` for an unknown member, and `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.'],
+      },
+      {
+        signature: '@Remote(\'removeMember\') removeMember(workspaceId: TeamWorkspaceId, memberId: TeamMemberId, expectedRevision: number): Promise<TeamWorkspaceView>',
+        description: 'Remove one functional member from a workspace. The assistant cannot be removed.',
+        parameters: [{ name: 'workspaceId', description: 'the workspace to remove from.' }, { name: 'memberId', description: 'the member to remove.' }, { name: 'expectedRevision', description: 'revision the caller read.' }],
+        returns: 'the committed workspace.',
+        throws: ['{@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown workspace, `TEAM_WORKSPACE_MEMBER_NOT_FOUND` for an unknown member, and `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.'],
+      },
+      {
+        signature: '@Remote(\'addFlow\') addFlow(workspaceId: TeamWorkspaceId, add: TeamFlowDraftAdd): Promise<TeamWorkspaceView>',
+        description: 'Add one reusable Agent Flow to a workspace.',
+        parameters: [{ name: 'workspaceId', description: 'the workspace to add to.' }, { name: 'add', description: 'revision the caller read and the flow\'s name, description, and ordered steps.' }],
+        returns: 'the committed workspace.',
+        throws: ['{@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown workspace and `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.'],
+      },
+      {
+        signature: '@Remote(\'updateFlow\') updateFlow(workspaceId: TeamWorkspaceId, flowId: TeamFlowId, draft: TeamFlowDraft): Promise<TeamWorkspaceView>',
+        description: 'Replace the submitted fields of one Agent Flow.',
+        parameters: [{ name: 'workspaceId', description: 'the workspace holding the flow.' }, { name: 'flowId', description: 'the flow to edit.' }, { name: 'draft', description: 'revision the caller read, plus the fields to replace.' }],
+        returns: 'the committed workspace.',
+        throws: ['{@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown workspace, `TEAM_WORKSPACE_MEMBER_NOT_FOUND` for an unknown flow, and `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.'],
+      },
+      {
+        signature: '@Remote(\'syncFlowSchedule\') async syncFlowSchedule(workspaceId: TeamWorkspaceId, flowId: TeamFlowId, expectedRevision: number): Promise<TeamWorkspaceView>',
+        description: 'Register or clear the Host schedule that runs one flow on its trigger. A scheduled flow registers a schedule task that prompts the team assistant conversation; a manual flow clears a schedule it previously registered. The schedule id is stored on the flow so a later edit clears the same task.',
+        parameters: [{ name: 'workspaceId', description: 'the workspace holding the flow.' }, { name: 'flowId', description: 'the flow whose schedule to sync.' }, { name: 'expectedRevision', description: 'revision the caller read.' }],
+        returns: 'the committed workspace.',
+        throws: ['{@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown workspace, `TEAM_WORKSPACE_MEMBER_NOT_FOUND` for an unknown flow, and `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.'],
+      },
+      {
+        signature: '@Remote(\'removeFlow\') removeFlow(workspaceId: TeamWorkspaceId, flowId: TeamFlowId, expectedRevision: number): Promise<TeamWorkspaceView>',
+        description: 'Remove one Agent Flow from a workspace.',
+        parameters: [{ name: 'workspaceId', description: 'the workspace to remove from.' }, { name: 'flowId', description: 'the flow to remove.' }, { name: 'expectedRevision', description: 'revision the caller read.' }],
+        returns: 'the committed workspace.',
+        throws: ['{@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown workspace, `TEAM_WORKSPACE_MEMBER_NOT_FOUND` for an unknown flow, and `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.'],
+      },
+      {
+        signature: '@Remote(\'startFlowRun\') async startFlowRun(workspaceId: TeamWorkspaceId, flowId: TeamFlowId, expectedRevision: number): Promise<TeamFlowRunView>',
+        description: 'Start one recorded run of a flow: every step begins pending, and a step with a confirm gate begins waiting for a person. The run is a record of what the flow did; a runner advances it step by step.',
+        parameters: [{ name: 'workspaceId', description: 'the workspace holding the flow.' }, { name: 'flowId', description: 'the flow to run.' }, { name: 'expectedRevision', description: 'revision the caller read.' }],
+        returns: 'the settled workspace and the run just started.',
+        throws: ['{@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown workspace, `TEAM_WORKSPACE_MEMBER_NOT_FOUND` for an unknown flow, and `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.'],
+      },
+      {
+        signature: '@Remote(\'advanceFlowRun\') async advanceFlowRun( workspaceId: TeamWorkspaceId, runId: TeamFlowRunId, stepId: string, status: TeamFlowRunStep[\'status\'], detail: string | undefined, artifacts: readonly string[], expectedRevision: number, ): Promise<TeamFlowRunView>',
+        description: 'Record one step\'s outcome in a run and settle the run when no step remains.',
+        parameters: [{ name: 'workspaceId', description: 'the workspace holding the run.' }, { name: 'runId', description: 'the run to advance.' }, { name: 'stepId', description: 'the step that settled.' }, { name: 'status', description: 'what the step reached.' }, { name: 'detail', description: 'why the step failed or was skipped; absent otherwise.' }, { name: 'artifacts', description: 'paths the step produced, merged into the step\'s artifacts.' }, { name: 'expectedRevision', description: 'revision the caller read.' }],
+        returns: 'the settled workspace and the updated run.',
+        throws: ['{@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown workspace, `TEAM_WORKSPACE_MEMBER_NOT_FOUND` for an unknown run or step, and `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.'],
+      },
+      {
+        signature: '@Remote(\'cancelFlowRun\') async cancelFlowRun(workspaceId: TeamWorkspaceId, runId: TeamFlowRunId, expectedRevision: number): Promise<TeamFlowRunView>',
+        description: 'Stop one run that is still going.',
+        parameters: [{ name: 'workspaceId', description: 'the workspace holding the run.' }, { name: 'runId', description: 'the run to cancel.' }, { name: 'expectedRevision', description: 'revision the caller read.' }],
+        returns: 'the settled workspace and the canceled run.',
+        throws: ['{@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown workspace, `TEAM_WORKSPACE_MEMBER_NOT_FOUND` for an unknown run, and `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.'],
+      },
+      {
+        signature: '@Remote(\'listFlowRuns\') listFlowRuns(workspaceId: TeamWorkspaceId): Promise<TeamFlowRunView[]>',
+        description: 'Read every recorded run of one workspace, newest first.',
+        parameters: [{ name: 'workspaceId', description: 'the workspace whose runs to read.' }],
+        returns: 'the workspace\'s runs, newest first, and its current revision.',
+      },
+      {
+        signature: '@Remote(\'linkAssistantSession\') linkAssistantSession(workspaceId: TeamWorkspaceId, link: TeamWorkspaceAssistantLink): Promise<TeamWorkspaceView>',
+        description: 'Point a workspace at the conversation where its team assistant works, or clear that link. The link is only a reference; the Session is an ordinary conversation owned by the Session controller.',
+        parameters: [{ name: 'workspaceId', description: 'the workspace to edit.' }, { name: 'link', description: 'revision the caller read and the Session identity to link or clear.' }],
+        returns: 'the committed workspace.',
+        throws: ['{@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown workspace and `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.'],
+      },
+      {
+        signature: '@Remote(\'delete\') async delete(workspaceId: TeamWorkspaceId, expectedRevision: number): Promise<void>',
+        description: 'Delete one workspace and everything it holds.',
+        parameters: [{ name: 'workspaceId', description: 'the workspace to delete.' }, { name: 'expectedRevision', description: 'revision the caller read.' }],
+        returns: 'nothing once the record is gone.',
+        throws: ['{@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown workspace and `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.'],
+      },
+    ],
+  },
+  {
     key: 'terminalController',
     summary: 'Typed Remote control of transient Session-owned terminal processes.',
     description: 'Typed Remote control of transient Session-owned terminal processes.',
@@ -13460,6 +13583,78 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type TableValueOf<S extends DomainSpec, N extends keyof S[\'tables\']> = S[\'tables\'][N] extends DomainTableSpec<string, infer V> ? V : never;',
   },
   {
+    name: 'TeamFlowDraft',
+    declaration: 'export interface TeamFlowDraft {\n    readonly expectedRevision: number;\n    readonly name?: string;\n    readonly description?: string;\n    readonly trigger?: TeamFlowTrigger;\n    readonly steps?: readonly TeamFlowStep[];\n}',
+  },
+  {
+    name: 'TeamFlowDraftAdd',
+    declaration: 'export interface TeamFlowDraftAdd {\n    readonly expectedRevision: number;\n    readonly name: string;\n    readonly description: string;\n    readonly steps: readonly TeamFlowStep[];\n}',
+  },
+  {
+    name: 'TeamFlowGate',
+    declaration: 'export type TeamFlowGate = \'none\' | \'confirm\';',
+  },
+  {
+    name: 'TeamFlowId',
+    declaration: 'export type TeamFlowId = Branded<\'TeamFlowId\'>;',
+  },
+  {
+    name: 'TeamFlowRecord',
+    declaration: 'export interface TeamFlowRecord {\n    readonly id: TeamFlowId;\n    readonly revision: number;\n    readonly name: string;\n    readonly description: string;\n    readonly trigger: TeamFlowTrigger;\n    readonly steps: readonly TeamFlowStep[];\n    readonly scheduleId?: string;\n}',
+  },
+  {
+    name: 'TeamFlowRun',
+    declaration: 'export interface TeamFlowRun {\n    readonly id: TeamFlowRunId;\n    readonly flowId: TeamFlowId;\n    readonly flowName: string;\n    readonly status: TeamFlowRunStatus;\n    readonly startedAt: number;\n    readonly endedAt?: number;\n    readonly steps: readonly TeamFlowRunStep[];\n}',
+  },
+  {
+    name: 'TeamFlowRunId',
+    declaration: 'export type TeamFlowRunId = Branded<\'TeamFlowRunId\'>;',
+  },
+  {
+    name: 'TeamFlowRunStatus',
+    declaration: 'export type TeamFlowRunStatus = \'running\' | \'completed\' | \'failed\' | \'canceled\';',
+  },
+  {
+    name: 'TeamFlowRunStep',
+    declaration: 'export interface TeamFlowRunStep {\n    readonly stepId: string;\n    readonly memberId: TeamMemberId;\n    readonly instruction: string;\n    readonly gate: TeamFlowGate;\n    readonly status: TeamFlowRunStepStatus;\n    readonly detail?: string;\n    readonly artifacts: readonly string[];\n}',
+  },
+  {
+    name: 'TeamFlowRunStepStatus',
+    declaration: 'export type TeamFlowRunStepStatus = \'pending\' | \'confirm\' | \'running\' | \'completed\' | \'failed\' | \'skipped\';',
+  },
+  {
+    name: 'TeamFlowRunView',
+    declaration: 'export interface TeamFlowRunView {\n    readonly run: TeamFlowRun;\n    readonly workspaceRevision: number;\n}',
+  },
+  {
+    name: 'TeamFlowStep',
+    declaration: 'export interface TeamFlowStep {\n    readonly id: string;\n    readonly memberId: TeamMemberId;\n    readonly instruction: string;\n    readonly gate: TeamFlowGate;\n}',
+  },
+  {
+    name: 'TeamFlowTrigger',
+    declaration: 'export type TeamFlowTrigger = {\n    readonly kind: \'manual\';\n} | {\n    readonly kind: \'schedule\';\n    readonly cron: string;\n    readonly timeZone: string;\n};',
+  },
+  {
+    name: 'TeamMemberDraft',
+    declaration: 'export interface TeamMemberDraft {\n    readonly expectedRevision: number;\n    readonly name?: string;\n    readonly summary?: string;\n    readonly roleId?: string;\n    readonly mentor?: string | null;\n    readonly model?: string | null;\n    readonly skills?: readonly string[];\n    readonly writeAccess?: boolean;\n}',
+  },
+  {
+    name: 'TeamMemberDraftAdd',
+    declaration: 'export interface TeamMemberDraftAdd {\n    readonly expectedRevision: number;\n    readonly name: string;\n    readonly summary: string;\n    readonly roleId: string;\n}',
+  },
+  {
+    name: 'TeamMemberId',
+    declaration: 'export type TeamMemberId = Branded<\'TeamMemberId\'>;',
+  },
+  {
+    name: 'TeamMemberKind',
+    declaration: 'export type TeamMemberKind = \'assistant\' | \'role\';',
+  },
+  {
+    name: 'TeamMemberRecord',
+    declaration: 'export interface TeamMemberRecord {\n    readonly id: TeamMemberId;\n    readonly revision: number;\n    readonly name: string;\n    readonly kind: TeamMemberKind;\n    readonly summary: string;\n    readonly roleId: string;\n    readonly mentor: string | null;\n    readonly model: string | null;\n    readonly skills: readonly string[];\n    readonly writeAccess: boolean;\n}',
+  },
+  {
     name: 'TeamRoleCapabilities',
     declaration: 'export interface TeamRoleCapabilities {\n    readonly filesystem: TeamRoleFilesystem;\n    readonly bash: boolean;\n    readonly web: boolean;\n    readonly skills: boolean;\n    readonly model?: string;\n}',
   },
@@ -13514,6 +13709,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TeamTaskView',
     declaration: 'export interface TeamTaskView {\n    readonly id: TeamTaskId;\n    readonly revision: number;\n    readonly subject: string;\n    readonly description: string;\n    readonly status: TeamTaskStatus;\n    readonly blockedBy: TeamTaskId[];\n    readonly writeScopes: string[];\n    readonly ownerId?: SessionId;\n    readonly ownerName?: string;\n    readonly ownerRole?: string;\n    readonly blockedKind?: TeamTaskBlockKind;\n    readonly blockedReason?: string;\n    readonly failure?: string;\n    readonly ready: boolean;\n    readonly writeScopeWarnings: string[];\n}',
+  },
+  {
+    name: 'TeamWorkspaceAssistantLink',
+    declaration: 'export interface TeamWorkspaceAssistantLink {\n    readonly expectedRevision: number;\n    readonly sessionId: string | null;\n}',
+  },
+  {
+    name: 'TeamWorkspaceDraft',
+    declaration: 'export interface TeamWorkspaceDraft {\n    readonly expectedRevision: number;\n    readonly name?: string;\n    readonly goal?: string;\n    readonly norms?: string;\n}',
+  },
+  {
+    name: 'TeamWorkspaceId',
+    declaration: 'export type TeamWorkspaceId = Branded<\'TeamWorkspaceId\'>;',
+  },
+  {
+    name: 'TeamWorkspaceRecord',
+    declaration: 'export interface TeamWorkspaceRecord {\n    readonly id: TeamWorkspaceId;\n    readonly revision: number;\n    readonly name: string;\n    readonly goal: string;\n    readonly norms: string;\n    readonly assistant: TeamMemberRecord;\n    readonly members: readonly TeamMemberRecord[];\n    readonly flows: readonly TeamFlowRecord[];\n    readonly runs: readonly TeamFlowRun[];\n    readonly assistantSessionId?: string;\n}',
+  },
+  {
+    name: 'TeamWorkspaceView',
+    declaration: 'export interface TeamWorkspaceView {\n    readonly workspace: TeamWorkspaceRecord;\n    readonly updatedAt: number;\n}',
   },
   {
     name: 'TerminalBackend',

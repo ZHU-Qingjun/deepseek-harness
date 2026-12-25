@@ -305,4 +305,200 @@ async ready(presetId: string): Promise<boolean>
 ```
 
 Source: [`packages/team/team-roles/src/index.ts`](../../packages/team/team-roles/src/index.ts)
+
+<a id="ctxteamworkspaces--teamworkspaceregistry"></a>
+
+### `ctx.teamWorkspaces` — `TeamWorkspaceRegistry`
+
+Durable team workspace registry. Each workspace is one record holding the assistant, the functional members, the flows, and the norms; every write is a compare-and-set on the workspace revision, so a stale caller is rejected before anything is stored.
+
+```ts cordis-catalog
+/**
+ * Every stored workspace, in id order.
+ * @returns each workspace beside the time it last changed.
+ */
+@Remote('list') list(): Promise<TeamWorkspaceView[]>
+
+/**
+ * Read one workspace.
+ * @param workspaceId - the workspace to read.
+ * @returns the workspace and the time it last changed.
+ * @throws {@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown workspace.
+ */
+@Remote('get') get(workspaceId: TeamWorkspaceId): Promise<TeamWorkspaceView | undefined>
+
+/**
+ * Create one workspace with a team assistant and no functional members or flows yet.
+ * @param name - display name of the new team.
+ * @param goal - one sentence describing what the team is for.
+ * @returns the created workspace under its new identity.
+ */
+@Remote('create') async create(name: string, goal: string): Promise<TeamWorkspaceView>
+
+/**
+ * Replace the workspace's own fields, keeping its members and flows.
+ * @param workspaceId - the workspace to edit.
+ * @param draft - revision the caller read, plus the fields to replace.
+ * @returns the committed workspace.
+ * @throws {@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown
+ * workspace and `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.
+ */
+@Remote('update') update(workspaceId: TeamWorkspaceId, draft: TeamWorkspaceDraft): Promise<TeamWorkspaceView>
+
+/**
+ * Add one functional member to a workspace's roster.
+ * @param workspaceId - the workspace to add to.
+ * @param add - revision the caller read and the new member's name, summary, and role.
+ * @returns the committed workspace.
+ * @throws {@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown
+ * workspace and `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.
+ */
+@Remote('addMember') addMember(workspaceId: TeamWorkspaceId, add: TeamMemberDraftAdd): Promise<TeamWorkspaceView>
+
+/**
+ * Replace the submitted fields of one member, assistant or functional.
+ * @param workspaceId - the workspace holding the member.
+ * @param memberId - the member to edit.
+ * @param draft - revision the caller read, plus the fields to replace.
+ * @returns the committed workspace.
+ * @throws {@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown
+ * workspace, `TEAM_WORKSPACE_MEMBER_NOT_FOUND` for an unknown member, and
+ * `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.
+ */
+@Remote('updateMember') updateMember(workspaceId: TeamWorkspaceId, memberId: TeamMemberId, draft: TeamMemberDraft): Promise<TeamWorkspaceView>
+
+/**
+ * Remove one functional member from a workspace. The assistant cannot be removed.
+ * @param workspaceId - the workspace to remove from.
+ * @param memberId - the member to remove.
+ * @param expectedRevision - revision the caller read.
+ * @returns the committed workspace.
+ * @throws {@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown
+ * workspace, `TEAM_WORKSPACE_MEMBER_NOT_FOUND` for an unknown member, and
+ * `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.
+ */
+@Remote('removeMember') removeMember(workspaceId: TeamWorkspaceId, memberId: TeamMemberId, expectedRevision: number): Promise<TeamWorkspaceView>
+
+/**
+ * Add one reusable Agent Flow to a workspace.
+ * @param workspaceId - the workspace to add to.
+ * @param add - revision the caller read and the flow's name, description, and ordered steps.
+ * @returns the committed workspace.
+ * @throws {@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown
+ * workspace and `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.
+ */
+@Remote('addFlow') addFlow(workspaceId: TeamWorkspaceId, add: TeamFlowDraftAdd): Promise<TeamWorkspaceView>
+
+/**
+ * Replace the submitted fields of one Agent Flow.
+ * @param workspaceId - the workspace holding the flow.
+ * @param flowId - the flow to edit.
+ * @param draft - revision the caller read, plus the fields to replace.
+ * @returns the committed workspace.
+ * @throws {@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown
+ * workspace, `TEAM_WORKSPACE_MEMBER_NOT_FOUND` for an unknown flow, and
+ * `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.
+ */
+@Remote('updateFlow') updateFlow(workspaceId: TeamWorkspaceId, flowId: TeamFlowId, draft: TeamFlowDraft): Promise<TeamWorkspaceView>
+
+/**
+ * Register or clear the Host schedule that runs one flow on its trigger. A
+ * scheduled flow registers a schedule task that prompts the team assistant
+ * conversation; a manual flow clears a schedule it previously registered.
+ * The schedule id is stored on the flow so a later edit clears the same task.
+ * @param workspaceId - the workspace holding the flow.
+ * @param flowId - the flow whose schedule to sync.
+ * @param expectedRevision - revision the caller read.
+ * @returns the committed workspace.
+ * @throws {@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown
+ * workspace, `TEAM_WORKSPACE_MEMBER_NOT_FOUND` for an unknown flow, and
+ * `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.
+ */
+@Remote('syncFlowSchedule') async syncFlowSchedule(workspaceId: TeamWorkspaceId, flowId: TeamFlowId, expectedRevision: number): Promise<TeamWorkspaceView>
+
+/**
+ * Remove one Agent Flow from a workspace.
+ * @param workspaceId - the workspace to remove from.
+ * @param flowId - the flow to remove.
+ * @param expectedRevision - revision the caller read.
+ * @returns the committed workspace.
+ * @throws {@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown
+ * workspace, `TEAM_WORKSPACE_MEMBER_NOT_FOUND` for an unknown flow, and
+ * `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.
+ */
+@Remote('removeFlow') removeFlow(workspaceId: TeamWorkspaceId, flowId: TeamFlowId, expectedRevision: number): Promise<TeamWorkspaceView>
+
+/**
+ * Start one recorded run of a flow: every step begins pending, and a step
+ * with a confirm gate begins waiting for a person. The run is a record of
+ * what the flow did; a runner advances it step by step.
+ * @param workspaceId - the workspace holding the flow.
+ * @param flowId - the flow to run.
+ * @param expectedRevision - revision the caller read.
+ * @returns the settled workspace and the run just started.
+ * @throws {@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown
+ * workspace, `TEAM_WORKSPACE_MEMBER_NOT_FOUND` for an unknown flow, and
+ * `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.
+ */
+@Remote('startFlowRun') async startFlowRun(workspaceId: TeamWorkspaceId, flowId: TeamFlowId, expectedRevision: number): Promise<TeamFlowRunView>
+
+/**
+ * Record one step's outcome in a run and settle the run when no step remains.
+ * @param workspaceId - the workspace holding the run.
+ * @param runId - the run to advance.
+ * @param stepId - the step that settled.
+ * @param status - what the step reached.
+ * @param detail - why the step failed or was skipped; absent otherwise.
+ * @param artifacts - paths the step produced, merged into the step's artifacts.
+ * @param expectedRevision - revision the caller read.
+ * @returns the settled workspace and the updated run.
+ * @throws {@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown
+ * workspace, `TEAM_WORKSPACE_MEMBER_NOT_FOUND` for an unknown run or step, and
+ * `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.
+ */
+@Remote('advanceFlowRun') async advanceFlowRun( workspaceId: TeamWorkspaceId, runId: TeamFlowRunId, stepId: string, status: TeamFlowRunStep['status'], detail: string | undefined, artifacts: readonly string[], expectedRevision: number, ): Promise<TeamFlowRunView>
+
+/**
+ * Stop one run that is still going.
+ * @param workspaceId - the workspace holding the run.
+ * @param runId - the run to cancel.
+ * @param expectedRevision - revision the caller read.
+ * @returns the settled workspace and the canceled run.
+ * @throws {@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown
+ * workspace, `TEAM_WORKSPACE_MEMBER_NOT_FOUND` for an unknown run, and
+ * `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.
+ */
+@Remote('cancelFlowRun') async cancelFlowRun(workspaceId: TeamWorkspaceId, runId: TeamFlowRunId, expectedRevision: number): Promise<TeamFlowRunView>
+
+/**
+ * Read every recorded run of one workspace, newest first.
+ * @param workspaceId - the workspace whose runs to read.
+ * @returns the workspace's runs, newest first, and its current revision.
+ */
+@Remote('listFlowRuns') listFlowRuns(workspaceId: TeamWorkspaceId): Promise<TeamFlowRunView[]>
+
+/**
+ * Point a workspace at the conversation where its team assistant works, or
+ * clear that link. The link is only a reference; the Session is an ordinary
+ * conversation owned by the Session controller.
+ * @param workspaceId - the workspace to edit.
+ * @param link - revision the caller read and the Session identity to link or clear.
+ * @returns the committed workspace.
+ * @throws {@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown
+ * workspace and `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.
+ */
+@Remote('linkAssistantSession') linkAssistantSession(workspaceId: TeamWorkspaceId, link: TeamWorkspaceAssistantLink): Promise<TeamWorkspaceView>
+
+/**
+ * Delete one workspace and everything it holds.
+ * @param workspaceId - the workspace to delete.
+ * @param expectedRevision - revision the caller read.
+ * @returns nothing once the record is gone.
+ * @throws {@link TeamWorkspaceError} `TEAM_WORKSPACE_NOT_FOUND` for an unknown
+ * workspace and `TEAM_WORKSPACE_STALE_REVISION` for a stale precondition.
+ */
+@Remote('delete') async delete(workspaceId: TeamWorkspaceId, expectedRevision: number): Promise<void>
+```
+
+Source: [`packages/team/team-workspace/src/index.ts`](../../packages/team/team-workspace/src/index.ts)
 <!-- END GENERATED cordis-surface -->
