@@ -4349,6 +4349,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-plugin-manager PluginManagerPage',
       'client-ui-schedule TaskManagerPage',
       'client-ui-settings-team-roles TeamRolesPage',
+      'client-ui-team-workspace TeamWorkspacePage',
       'experimental-client-ui-forge ReviewPage',
       'client-ui-im-connector BotsPage',
     ],
@@ -6867,6 +6868,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [
       'client-ui-cue-flow CueFlowIcon',
       'client-ui-settings-team-roles TeamRolesPanelIcon',
+      'client-ui-team-workspace TeamWorkspacePanelIcon',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'sidebar.panellist.fixed\', () => ctx.slots.register(\n      { name: \'sidebar.panellist.fixed\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',

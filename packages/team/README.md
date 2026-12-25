@@ -28,6 +28,7 @@ The Team packages let agents in a subagent tree share task ownership and depende
 | [`tool-agent-team/`](tool-agent-team/README.md) | Exposes shared task tools while Team mode is enabled | registers on `ctx.tools` |
 | [`team-roles/`](team-roles/README.md) | Durable role definitions and the internal `role-<id>` presets derived from them | `ctx.teamRoles` |
 | [`tool-team-roles/`](tool-team-roles/README.md) | Exposes the role catalog and Lead-only delegation while Team mode is enabled | registers on `ctx.tools` |
+| [`team-workspace/`](team-workspace/README.md) | Durable team workspaces: the team assistant, functional members, Agent Flows, and team norms | `ctx.teamWorkspaces` |
 
 <a id="related-documentation"></a>
 ## Related documentation

@@ -247,6 +247,23 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'teamRoles/reset': 'owner-only', // owner team roles
   'teamRoles/retryPreset': 'owner-only', // owner team roles
   'teamRoles/update': 'owner-only', // owner team roles
+  'teamWorkspaces/advanceFlowRun': 'owner-only', // owner team workspaces
+  'teamWorkspaces/addFlow': 'owner-only', // owner team workspaces
+  'teamWorkspaces/addMember': 'owner-only', // owner team workspaces
+  'teamWorkspaces/cancelFlowRun': 'owner-only', // owner team workspaces
+  'teamWorkspaces/create': 'owner-only', // owner team workspaces
+  'teamWorkspaces/delete': 'owner-only', // owner team workspaces
+  'teamWorkspaces/get': 'owner-only', // owner team workspaces
+  'teamWorkspaces/list': 'owner-only', // owner team workspaces
+  'teamWorkspaces/linkAssistantSession': 'owner-only', // owner team workspaces
+  'teamWorkspaces/listFlowRuns': 'owner-only', // owner team workspaces
+  'teamWorkspaces/removeFlow': 'owner-only', // owner team workspaces
+  'teamWorkspaces/removeMember': 'owner-only', // owner team workspaces
+  'teamWorkspaces/syncFlowSchedule': 'owner-only', // owner team workspaces
+  'teamWorkspaces/startFlowRun': 'owner-only', // owner team workspaces
+  'teamWorkspaces/update': 'owner-only', // owner team workspaces
+  'teamWorkspaces/updateFlow': 'owner-only', // owner team workspaces
+  'teamWorkspaces/updateMember': 'owner-only', // owner team workspaces
   'schedule/catalog': 'owner-only', // owner schedules
   'schedule/create': 'owner-only', // owner schedules
   'schedule/deliveryLimits': 'owner-only', // owner schedules

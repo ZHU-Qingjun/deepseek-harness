@@ -396,6 +396,9 @@
     - id: team-roles
       name: '@deepseek-ai/dsh-team-roles'
 
+    - id: team-workspace
+      name: '@deepseek-ai/dsh-team-workspace'
+
     - id: tool-team-roles
       name: '@deepseek-ai/dsh-tool-team-roles'
 

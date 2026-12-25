@@ -10,6 +10,8 @@ import agentTeamsRemote from '@deepseek-ai/dsh-agent-team/remote'
 export type {} from '@deepseek-ai/dsh-agent-team/remote'
 import teamRolesRemote from '@deepseek-ai/dsh-team-roles/remote'
 export type {} from '@deepseek-ai/dsh-team-roles/remote'
+import teamWorkspaceRemote from '@deepseek-ai/dsh-team-workspace/remote'
+export type {} from '@deepseek-ai/dsh-team-workspace/remote'
 import accountRemote from '@deepseek-ai/dsh-deepseek-account/remote'
 import settingsControllerRemote from '@deepseek-ai/dsh-api-settings-controller/remote'
 import officeKitRemote from '@deepseek-ai/dsh-office-kit/remote'
@@ -210,6 +212,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   try {
     for (const contribution of [
       productAnalyticsRemote, agentPresetsRemote, commandsRemote, agentTeamsRemote, teamRolesRemote,
+      teamWorkspaceRemote,
       settingsControllerRemote, accountRemote,
       goalsRemote, llmRemote, dynamicRemote, scheduleRemote,
       pluginInventoryRemote, pluginManagerRemote, mcpManagerRemote, pluginMarketRemote, pluginRegistryProbeRemote,

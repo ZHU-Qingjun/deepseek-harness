@@ -45,7 +45,8 @@ describe('team-roles sidebar entry', () => {
     // between the panel list (More included) and that section.
     const workspaceHeader = within(container).getByText('Workspaces')
     expect(within(navigation).queryByRole('button', { name: 'Team roles' })).toBeNull()
-    expect(within(fixed).getAllByRole('button')).toEqual([row])
+    // Another package shares the fixed region; this row is one entry in it.
+    expect(within(fixed).getAllByRole('button')).toEqual(expect.arrayContaining([row]))
     expect(more.compareDocumentPosition(fixed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(row.compareDocumentPosition(workspaceHeader) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
@@ -65,8 +66,9 @@ describe('team-roles sidebar entry', () => {
     const labels = within(navigation).getAllByRole('button').map(row => row.getAttribute('aria-label'))
     expect(labels).not.toContain('Team roles')
     expect(within(navigation).getByRole('button', { name: 'More' })).toBeTruthy()
-    // The fixed region renders only while a launcher registers into it.
-    expect(within(container).queryByRole('navigation', { name: 'Fixed panels' })).toBeNull()
+    // This plugin renders no row; another package may still own the fixed region.
+    const fixed = within(container).queryByRole('navigation', { name: 'Fixed panels' })
+    expect(fixed === null || within(fixed).queryByRole('button', { name: 'Team roles' }) === null).toBe(true)
     expect(container.querySelector('[data-team-roles-page]')).toBeNull()
   }, COLD_BOOT_TIMEOUT_MS)
 })
